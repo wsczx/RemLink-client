@@ -26,10 +26,10 @@
           </div>
           <n-switch :value="prefs.auto_connect" @update:value="setAutoConnect" />
         </div>
-        <div v-if="prefs.platform === 'windows'" class="set-row">
+        <div class="set-row">
           <div class="set-info">
             <div class="set-name">开机自启</div>
-            <div class="set-hint">登录 Windows 时自动启动客户端。{{ autostartHint }}</div>
+            <div class="set-hint">登录系统时自动启动客户端。{{ autostartHint }}</div>
           </div>
           <n-switch :value="prefs.autostart" @update:value="setAutostart" />
         </div>
@@ -194,9 +194,11 @@ const savedCreds = ref<Array<{ server: string; group: string; username: string }
 
 const autostartHint = computed(() => {
   if (!prefs.value.autostart) return "";
-  return prefs.value.autostart_mode === "task"
-    ? " 当前通过计划任务自启（最高权限，登录免 UAC）。"
-    : " 当前通过注册表 Run 项自启（登录需确认 UAC）。";
+  const mode = prefs.value.autostart_mode;
+  if (mode === "task") return " 当前通过计划任务自启（最高权限，登录免 UAC）。";
+  if (mode === "xdg") return " 当前通过 XDG 桌面自启项登录启动。";
+  if (mode === "launchagent") return " 当前通过 LaunchAgent 登录启动。";
+  return " 当前通过注册表 Run 项自启（登录需确认 UAC）。";
 });
 
 const transportOptions = [

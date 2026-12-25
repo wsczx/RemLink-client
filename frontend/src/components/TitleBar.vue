@@ -1,5 +1,5 @@
 <template>
-  <header class="titlebar" @mousedown="onDrag">
+  <header class="titlebar">
     <div class="tb-dots" @mousedown.stop>
       <button class="tb-dot dot-theme" :title="mode === 'dark' ? '切换浅色模式' : '切换夜间模式'"
         @click="emit('toggle-theme')">
@@ -36,22 +36,6 @@ import type { ThemeMode } from "../theme/tokens";
 defineProps<{ mode: ThemeMode }>();
 const emit = defineEmits<{ (e: "toggle-theme"): void }>();
 
-function onDrag() {
-  try {
-    const c = (window as any).chrome;
-    if (c && c.webview && c.webview.postMessage) {
-      c.webview.postMessage("wails:drag");
-      return;
-    }
-  } catch { /* ignore */ }
-  try {
-    const w = (window as any).webkit;
-    if (w && w.messageHandlers && w.messageHandlers.wails) {
-      w.messageHandlers.wails.postMessage("wails:drag");
-      return;
-    }
-  } catch { /* ignore */ }
-}
 function min() { void ClientService.Minimize(); }
 function close() { void ClientService.CloseWindow(); }
 </script>
@@ -67,9 +51,11 @@ function close() { void ClientService.CloseWindow(); }
   background: transparent;
   border: none;
   user-select: none;
+  --wails-draggable: drag;
 }
 
 .tb-dots {
+  --wails-draggable: none;
   display: flex;
   align-items: center;
   gap: 8px;
