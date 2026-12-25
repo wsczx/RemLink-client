@@ -215,28 +215,20 @@ func (w *WindowManager) quit() {
 	}
 }
 
-func (w *WindowManager) openPortal() error {
+func (w *WindowManager) portalWindow() (*application.WebviewWindow, error) {
 	w.mu.Lock()
 	app := w.wailsApp
-	u := w.portalURL
-	lastBase := w.lastBase
+	win := w.portalWin
 	w.mu.Unlock()
 	if app == nil {
-		return errors.New("应用尚未就绪")
+		return nil, errors.New("应用尚未就绪")
 	}
-	if u == "" {
-		u = lastBase + "/ui/#/portal"
+	if win != nil {
+		return win, nil
 	}
+	var created *application.WebviewWindow
 	w.ui(func() {
-		w.mu.Lock()
-		existing := w.portalWin
-		w.mu.Unlock()
-		if existing != nil {
-			existing.Show()
-			existing.Focus()
-			return
-		}
-		win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		created = app.Window.NewWithOptions(application.WebviewWindowOptions{
 			Title:                      "RemLink 门户",
 			BackgroundColour:           application.NewRGB(27, 33, 56),
 			Width:                      1000,
@@ -246,16 +238,37 @@ func (w *WindowManager) openPortal() error {
 			DefaultContextMenuDisabled: true,
 		})
 		w.mu.Lock()
-		w.portalWin = win
+		w.portalWin = created
 		w.mu.Unlock()
-		win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		created.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 			w.mu.Lock()
-			if w.portalWin == win {
+			if w.portalWin == created {
 				w.portalWin = nil
 			}
 			w.mu.Unlock()
 		})
+	})
+	if created == nil {
+		return nil, errors.New("应用尚未就绪")
+	}
+	return created, nil
+}
+
+func (w *WindowManager) openPortal() error {
+	w.mu.Lock()
+	u := w.portalURL
+	lastBase := w.lastBase
+	w.mu.Unlock()
+	if u == "" {
+		u = lastBase + "/ui/#/portal"
+	}
+	win, err := w.portalWindow()
+	if err != nil {
+		return err
+	}
+	w.ui(func() {
 		win.Show()
+		win.Focus()
 		win.SetURL(u)
 	})
 	return nil
@@ -265,7 +278,9 @@ func (w *WindowManager) openApp(raw string) error {
 	if raw == "" {
 		return errors.New("应用地址为空")
 	}
-	if grant := session.WebVPNGrantFor(raw); grant != "" {
+	grant := session.WebVPNGrantFor(raw)
+	base.Info("打开 WebVPN 应用 ", raw, " grant=", grant != "")
+	if grant != "" {
 		if u, err := url.Parse(raw); err == nil {
 			q := u.Query()
 			q.Set("webvpn_grant", grant)
@@ -273,18 +288,14 @@ func (w *WindowManager) openApp(raw string) error {
 			raw = u.String()
 		}
 	}
-	if err := w.openPortal(); err != nil {
+	win, err := w.portalWindow()
+	if err != nil {
 		return err
 	}
 	w.ui(func() {
-		w.mu.Lock()
-		win := w.portalWin
-		w.mu.Unlock()
-		if win != nil {
-			win.Show()
-			win.Focus()
-			win.SetURL(raw)
-		}
+		win.Show()
+		win.Focus()
+		win.SetURL(raw)
 	})
 	return nil
 }

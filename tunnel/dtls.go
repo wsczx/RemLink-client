@@ -58,7 +58,12 @@ func dtlsChannel(cSess *session.ConnSession) {
 		cipherSuites = []dtls.CipherSuiteID{dtls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256}
 	}
 
-	conn, err = dtls.DialWithOptions("udp", addr,
+	network := "udp4"
+	if ip := net.ParseIP(cSess.ServerAddress); ip != nil && ip.To4() == nil {
+		network = "udp6"
+	}
+	base.Info("dtls dial ", network, " ", addr.String(), " cipher=", cSess.DTLSCipherSuite)
+	conn, err = dtls.DialWithOptions(network, addr,
 		dtls.WithInsecureSkipVerify(true),
 		dtls.WithExtendedMasterSecret(dtls.DisableExtendedMasterSecret),
 		dtls.WithCipherSuites(cipherSuites...),
@@ -66,14 +71,14 @@ func dtlsChannel(cSess *session.ConnSession) {
 	)
 	// https://github.com/pion/dtls/pull/649
 	if err != nil {
-		base.Error(err)
+		base.Error("dtls dial ", addr.String(), " error: ", err)
 		close(cSess.DtlsSetupChan) // 没有成功建立 DTLS 隧道
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err = conn.HandshakeContext(ctx); err != nil {
-		base.Error(err)
+		base.Error("dtls handshake ", addr.String(), " error: ", err)
 		close(cSess.DtlsSetupChan) // 没有成功建立 DTLS 隧道
 		return
 	}
