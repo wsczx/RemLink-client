@@ -96,16 +96,6 @@
         </div>
       </div>
 
-      <div v-if="portal.clientGuide.length" class="tool-section guide-section">
-        <div class="sec-head"><span class="sec-title">客户端连接指引</span></div>
-        <n-tabs type="line" animated size="small">
-          <n-tab-pane v-for="g in portal.clientGuide" :key="g.name" :name="g.name" :tab="g.name">
-            <div v-for="(step, i) in g.steps" :key="i" class="guide-step">{{ cleanHtml(step) }}</div>
-          </n-tab-pane>
-        </n-tabs>
-        <div v-if="portal.clientDownloadHtml" class="sec-tip">{{ portal.clientDownloadHtml }}</div>
-      </div>
-
       <KillSwitchCard :on="ksOn" :connected="conn.connected" @change="(v: boolean) => (ksOn = v)" />
     </div>
   </section>
@@ -113,7 +103,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { NAlert, NButton, NTabs, NTabPane, useMessage } from "naive-ui";
+import { NAlert, NButton, useMessage } from "naive-ui";
 import { useConnectionStore } from "../stores/connection";
 import { useServersStore } from "../stores/servers";
 import { usePortalStore } from "../stores/portal";
@@ -139,10 +129,6 @@ const speedBusy = ref(false);
 const diagResult = ref<Record<string, any> | null>(null);
 const diagError = ref("");
 const latencies = ref<Record<string, number>>({});
-
-function cleanHtml(s: string): string {
-  return String(s || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-}
 
 async function loadInfo() {
   infoLoading.value = true;
@@ -262,10 +248,6 @@ watch(() => conn.connected, (connected) => {
 .tool-grid > .tool-section:nth-child(2),
 .tool-grid > .tool-section:nth-child(3) {
   min-height: 180px;
-}
-
-.guide-section {
-  margin-top: 12px;
 }
 
 .sec-head {
@@ -410,13 +392,6 @@ watch(() => conn.connected, (connected) => {
 
 .quick-link:hover {
   border-color: var(--color-primary);
-}
-
-.guide-step {
-  font-size: 12px;
-  color: var(--text-regular);
-  line-height: 1.7;
-  padding: 4px 0;
 }
 
 :deep(.ks-card) {

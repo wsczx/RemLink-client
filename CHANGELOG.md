@@ -38,3 +38,4 @@
 - 优化：底层协议日志与客户端日志合并落盘，格式与服务端一致
 - 优化：macOS 一次编译产出 Intel + Apple Silicon 通用 `RemLink.app`，构建目标统一为 `build-macos` / `build-macos-amd64` / `build-macos-arm64`
 - 优化：所有平台构建产物统一输出到 `artifact-dist/`，中间编译文件收敛到 `build/`，不再散落在仓库根目录
+- 优化：工具页移除「客户端连接指引」，专属客户端不再展示 AnyConnect/OpenConnect 下载步骤

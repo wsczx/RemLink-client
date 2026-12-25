@@ -10,11 +10,6 @@ export interface QuickLink {
   icon?: string;
 }
 
-export interface ClientGuide {
-  name: string;
-  steps: string[];
-}
-
 export const usePortalStore = defineStore("portal", () => {
   const conn = useConnectionStore();
   const me = ref<Record<string, any> | null>(null);
@@ -45,15 +40,6 @@ export const usePortalStore = defineStore("portal", () => {
           .filter((l: QuickLink) => /^https?:\/\/|^mailto:|^tel:/i.test(l?.url || ""))
       : [],
   );
-  const clientGuide = computed<ClientGuide[]>(() =>
-    dashboard.value?.client_guide_enabled === 1
-      ? parseJSON<ClientGuide[]>(dashboard.value?.client_guide, [])
-      : [],
-  );
-  const clientDownloadHtml = computed(() =>
-    dashboard.value?.client_guide_enabled === 1 ? stripHtml(String(dashboard.value?.client_download_html || "")) : "",
-  );
-
   const currentGroup = computed(() => {
     if (conn.group) return conn.group;
     const details = me.value?.groups_detail || groups.value || [];
@@ -154,8 +140,6 @@ export const usePortalStore = defineStore("portal", () => {
     currentPolicyName,
     announcement,
     quickLinks,
-    clientGuide,
-    clientDownloadHtml,
     cardVisible,
     clear,
     load,
