@@ -4,17 +4,13 @@ package app
 
 import (
 	"fmt"
-	"os/exec"
-	"strings"
+
+	"remlink-client/base"
+	"remlink-client/session"
 )
 
-// Linux 断网保护（P1d）：用 iptables 在 OUTPUT 链前置一个专用链，
-// 仅放行回环 / 经隧道(tun+) 的流量 / 到 VPN 服务端端口的流量，其余明文出网 DROP
-//
-// 真机调优点：
-//   - 隧道接口名用 tun+ 通配（remlink/tun0 等），若服务端用其它前缀需调整；
-//   - DNS 若走隧道(tun)已放行；若 Split-DNS 走本地解析器，需额外放行 53 以免误伤；
-//   - 提供 DisableKillSwitch 紧急关闭兜底，避免把自己锁死
+// Linux 断网保护：用 iptables 在 OUTPUT 链前置一个专用链，
+// 仅放行回环 / 经隧道接口的流量 / 到 VPN 服务端端口的流量，其余明文出网 DROP
 const killSwitchChain = "REMLINK_KS"
 
 // 启用断网保护。server 为 VPN 服务端 host，port 为其监听端口
@@ -24,10 +20,19 @@ func EnableKillSwitch(server string, port int) error {
 	// 清空旧规则，避免重复叠加
 	_ = runIPT("-F", killSwitchChain)
 
+	tunName := ""
+	if cSess := session.Sess.CSess; cSess != nil {
+		tunName = cSess.TunName
+	}
+	if tunName == "" {
+		return fmt.Errorf("无法确定隧道接口名，未启用断网保护")
+	}
 	rules := [][]string{
-		{"-A", killSwitchChain, "-i", "lo", "-j", "ACCEPT"},
-		{"-A", killSwitchChain, "-o", "tun+", "-j", "ACCEPT"},
+		{"-A", killSwitchChain, "-o", "lo", "-j", "ACCEPT"},
+		{"-A", killSwitchChain, "-o", tunName, "-j", "ACCEPT"},
 		{"-A", killSwitchChain, "-p", "tcp", "-d", server, "--dport", fmt.Sprintf("%d", port), "-j", "ACCEPT"},
+		{"-A", killSwitchChain, "-p", "udp", "--dport", "53", "-j", "ACCEPT"},
+		{"-A", killSwitchChain, "-p", "tcp", "--dport", "53", "-j", "ACCEPT"},
 		{"-A", killSwitchChain, "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
 		{"-A", killSwitchChain, "-j", "DROP"},
 	}
@@ -45,6 +50,9 @@ func EnableKillSwitch(server string, port int) error {
 
 // 关闭断网保护：删 OUTPUT 跳转并清空专用链
 func DisableKillSwitch() error {
+	if !base.AdminHelperInstalled() {
+		return nil
+	}
 	_ = runIPT("-D", "OUTPUT", "-j", killSwitchChain)
 	_ = runIPT("-F", killSwitchChain)
 	_ = runIPT("-X", killSwitchChain)
@@ -52,10 +60,6 @@ func DisableKillSwitch() error {
 }
 
 func runIPT(args ...string) error {
-	cmd := exec.Command("iptables", args...)
-	out, err := cmd.CombinedOutput()
-	if err != nil && strings.TrimSpace(string(out)) != "" {
-		return fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
-	}
+	_, err := base.HelperExec("iptables", args, "")
 	return err
 }

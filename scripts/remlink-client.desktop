@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=RemLink Client
+Comment=RemLink 安全远程接入客户端
+Exec=@EXEC@
+Icon=remlink-client
+Terminal=false
+Categories=Network;VPN;
+StartupNotify=false

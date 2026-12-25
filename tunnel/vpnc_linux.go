@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
+	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vishvananda/netlink"
@@ -24,7 +27,71 @@ var (
 	localGateway6      net.IP
 	localGateway6Index int
 	hasLocalGateway6   bool
+
+	linkNameCache sync.Map
+	resolvMu      sync.Mutex
+	resolvBackup  string
 )
+
+func familyFlag(ip net.IP) string {
+	if ip.To4() != nil {
+		return "-4"
+	}
+	return "-6"
+}
+
+func linkNameByIndex(index int) (string, error) {
+	if v, ok := linkNameCache.Load(index); ok {
+		return v.(string), nil
+	}
+	l, err := netlink.LinkByIndex(index)
+	if err != nil {
+		return "", err
+	}
+	name := l.Attrs().Name
+	linkNameCache.Store(index, name)
+	return name, nil
+}
+
+func routeArgs(verb string, route *netlink.Route) []string {
+	var args []string
+	if route.Dst != nil {
+		args = append(args, familyFlag(route.Dst.IP))
+	} else if route.Gw != nil {
+		args = append(args, familyFlag(route.Gw))
+	}
+	args = append(args, "route", verb)
+	if route.Dst == nil {
+		args = append(args, "default")
+	} else {
+		args = append(args, route.Dst.String())
+	}
+	if route.Gw != nil {
+		args = append(args, "via", route.Gw.String())
+	}
+	if route.LinkIndex > 0 {
+		if name, err := linkNameByIndex(route.LinkIndex); err == nil {
+			args = append(args, "dev", name)
+		}
+	}
+	if route.Priority > 0 {
+		args = append(args, "metric", strconv.Itoa(route.Priority))
+	}
+	return args
+}
+
+func routeAdd(route *netlink.Route) error {
+	_, err := base.HelperExec("ip", routeArgs("add", route), "")
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "file exists") {
+		return nil
+	}
+	return err
+}
+
+func routeDel(route *netlink.Route) error {
+	_, err := base.HelperExec("ip", routeArgs("del", route), "")
+	return err
+}
 
 func ConfigInterface(cSess *session.ConnSession) error {
 	var err error
@@ -33,24 +100,25 @@ func ConfigInterface(cSess *session.ConnSession) error {
 		return err
 	}
 	// ip address
-	_ = netlink.LinkSetUp(iface)
-	_ = netlink.LinkSetMulticastOff(iface)
+	_, _ = base.HelperExec("ip", []string{"link", "set", "dev", iface.Attrs().Name, "up"}, "")
+	_, _ = base.HelperExec("ip", []string{"link", "set", "dev", iface.Attrs().Name, "multicast", "off"}, "")
 
 	addr, err := netlink.ParseAddr(utils.IPMask2CIDR(cSess.VPNAddress, cSess.VPNMask))
 	if err != nil {
 		return err
 	}
-	err = netlink.AddrAdd(iface, addr)
-	if err != nil {
-		return err
+	if _, err := base.HelperExec("ip", []string{"-4", "addr", "add", addr.String(), "dev", iface.Attrs().Name}, ""); err != nil {
+		if !strings.Contains(strings.ToLower(err.Error()), "file exists") {
+			return err
+		}
 	}
 
 	// IPv6 双栈：服务端分配了 v6 地址（/128 点对点）
 	if cSess.VPNAddress6 != "" {
 		// 新接口的 disable_ipv6 继承自 conf/default，部分系统默认禁用，须显式解除
-		_ = os.WriteFile("/proc/sys/net/ipv6/conf/"+cSess.TunName+"/disable_ipv6", []byte("0"), 0644)
+		_ = base.HelperEnableIPv6(iface.Attrs().Name)
 		if addr6, e := netlink.ParseAddr(cSess.VPNAddress6 + "/128"); e == nil {
-			if e = netlink.AddrAdd(iface, addr6); e != nil {
+			if _, e = base.HelperExec("ip", []string{"-6", "addr", "add", addr6.String(), "dev", iface.Attrs().Name}, ""); e != nil {
 				base.Error("add ipv6 address failed:", e)
 			}
 		}
@@ -76,19 +144,17 @@ func SetRoutes(cSess *session.ConnSession) error {
 	if serverIP != nil && serverIP.To4() == nil {
 		if hasLocalGateway6 {
 			dst6, _ := netlink.ParseIPNet(cSess.ServerAddress + "/128")
-			err := netlink.RouteAdd(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6, Gw: localGateway6})
-			if err != nil && !strings.HasSuffix(err.Error(), "exists") {
+			err := routeAdd(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6, Gw: localGateway6})
+			if err != nil {
 				return routingError(dst6, err)
 			}
 		}
 	} else {
 		dst, _ := netlink.ParseIPNet(cSess.ServerAddress + "/32")
 		route := netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst, Gw: gateway}
-		err := netlink.RouteAdd(&route)
+		err := routeAdd(&route)
 		if err != nil {
-			if !strings.HasSuffix(err.Error(), "exists") {
-				return routingError(dst, err)
-			}
+			return routingError(dst, err)
 		}
 	}
 
@@ -106,18 +172,16 @@ func SetRoutes(cSess *session.ConnSession) error {
 		// 全局模式，重置默认路由优先级，如 OpenWrt 默认优先级为 0
 		zero, _ := netlink.ParseIPNet("0.0.0.0/0")
 		delAllRoute(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero})
-		_ = netlink.RouteAdd(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero, Gw: gateway, Priority: 10})
+		_ = routeAdd(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero, Gw: gateway, Priority: 10})
 	}
 
 	// 如果使用域名包含，原则上不支持在顶级域名匹配中排除某个具体域名的 IP
 	for _, ipMask := range cSess.SplitInclude {
 		dst, _ = netlink.ParseIPNet(utils.IPMaskToCIDR(ipMask))
 		route = netlink.Route{LinkIndex: ifaceIndex, Dst: dst, Priority: 6}
-		err = netlink.RouteAdd(&route)
+		err = routeAdd(&route)
 		if err != nil {
-			if !strings.HasSuffix(err.Error(), "exists") {
-				return routingError(dst, err)
-			}
+			return routingError(dst, err)
 		}
 	}
 
@@ -126,11 +190,9 @@ func SetRoutes(cSess *session.ConnSession) error {
 		for _, ipMask := range cSess.SplitExclude {
 			dst, _ = netlink.ParseIPNet(utils.IPMaskToCIDR(ipMask))
 			route = netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst, Gw: gateway, Priority: 5}
-			err = netlink.RouteAdd(&route)
+			err = routeAdd(&route)
 			if err != nil {
-				if !strings.HasSuffix(err.Error(), "exists") {
-					return routingError(dst, err)
-				}
+				return routingError(dst, err)
 			}
 		}
 	}
@@ -146,8 +208,8 @@ func SetRoutes(cSess *session.ConnSession) error {
 			if e != nil {
 				continue
 			}
-			e = netlink.RouteAdd(&netlink.Route{LinkIndex: ifaceIndex, Dst: dst6, Priority: 6})
-			if e != nil && !strings.HasSuffix(e.Error(), "exists") {
+			e = routeAdd(&netlink.Route{LinkIndex: ifaceIndex, Dst: dst6, Priority: 6})
+			if e != nil {
 				base.Error("add ipv6 include route failed:", dst6.String(), e)
 			}
 		}
@@ -159,7 +221,7 @@ func SetRoutes(cSess *session.ConnSession) error {
 					if e != nil {
 						continue
 					}
-					_ = netlink.RouteAdd(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6, Gw: localGateway6, Priority: 5})
+					_ = routeAdd(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6, Gw: localGateway6, Priority: 5})
 				}
 			} else {
 				base.Info("no local ipv6 uplink, skip ipv6 exclude routes")
@@ -168,10 +230,53 @@ func SetRoutes(cSess *session.ConnSession) error {
 	}
 
 	if len(cSess.DNS) > 0 || len(cSess.DNS6) > 0 {
-		setDNS(cSess)
+		if len(cSess.SplitDNS) > 0 && !cSess.TunnelAllDNS {
+			setSplitDNS(cSess)
+		} else {
+			setDNS(cSess)
+		}
 	}
 
 	return nil
+}
+
+var splitDNSByResolved atomic.Bool
+
+// 通过 systemd-resolved 仅对 SplitDNS 域名走隧道 DNS，其余域名沿用本地解析
+func setSplitDNS(cSess *session.ConnSession) {
+	splitDNSByResolved.Store(false)
+	if _, err := exec.LookPath("resolvectl"); err != nil {
+		base.Warn("systemd-resolved 不可用，Split-DNS 退回全局 DNS 接管")
+		setDNS(cSess)
+		return
+	}
+	allDNS := append(append([]string{}, cSess.DNS...), cSess.DNS6...)
+	domains := make([]string, 0, len(cSess.SplitDNS))
+	for _, d := range cSess.SplitDNS {
+		d = strings.TrimPrefix(strings.TrimSpace(d), ".")
+		if d != "" {
+			domains = append(domains, d)
+		}
+	}
+	if len(domains) == 0 {
+		setDNS(cSess)
+		return
+	}
+	args := append([]string{"dns", cSess.TunName}, allDNS...)
+	if _, err := base.HelperExec("resolvectl", args, ""); err != nil {
+		base.Warn("resolvectl dns 失败，退回全局 DNS:", err)
+		setDNS(cSess)
+		return
+	}
+	domArgs := append([]string{"domain", cSess.TunName}, domains...)
+	if _, err := base.HelperExec("resolvectl", domArgs, ""); err != nil {
+		base.Warn("resolvectl domain 失败，退回全局 DNS:", err)
+		_, _ = base.HelperExec("resolvectl", []string{"revert", cSess.TunName}, "")
+		setDNS(cSess)
+		return
+	}
+	_, _ = base.HelperExec("resolvectl", []string{"default-route", cSess.TunName, "false"}, "")
+	splitDNSByResolved.Store(true)
 }
 
 // probeGateway6 通过路由查询探测本地 v6 上行网关（best-effort，无 v6 网络时静默失败）
@@ -198,8 +303,8 @@ func ResetRoutes(cSess *session.ConnSession) {
 		// 重置默认路由优先级
 		zero, _ := netlink.ParseIPNet("0.0.0.0/0")
 		gateway := net.ParseIP(base.LocalInterface.Gateway)
-		_ = netlink.RouteDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero})
-		_ = netlink.RouteAdd(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero, Gw: gateway})
+		_ = routeDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero})
+		_ = routeAdd(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero, Gw: gateway})
 	}
 
 	// 服务器直连路由（按地址族）
@@ -207,18 +312,18 @@ func ResetRoutes(cSess *session.ConnSession) {
 	if serverIP != nil && serverIP.To4() == nil {
 		if hasLocalGateway6 {
 			dst6, _ := netlink.ParseIPNet(cSess.ServerAddress + "/128")
-			_ = netlink.RouteDel(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6})
+			_ = routeDel(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6})
 		}
 	} else {
 		dst4, _ := netlink.ParseIPNet(cSess.ServerAddress + "/32")
-		_ = netlink.RouteDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst4})
+		_ = routeDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst4})
 	}
 
 	var dst *net.IPNet
 	if len(cSess.SplitExclude) > 0 {
 		for _, ipMask := range cSess.SplitExclude {
 			dst, _ = netlink.ParseIPNet(utils.IPMaskToCIDR(ipMask))
-			_ = netlink.RouteDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst})
+			_ = routeDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst})
 		}
 	}
 
@@ -229,7 +334,7 @@ func ResetRoutes(cSess *session.ConnSession) {
 			if e != nil {
 				continue
 			}
-			_ = netlink.RouteDel(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6})
+			_ = routeDel(&netlink.Route{LinkIndex: localGateway6Index, Dst: dst6})
 		}
 	}
 
@@ -238,14 +343,16 @@ func ResetRoutes(cSess *session.ConnSession) {
 			ips := value.([]string)
 			for _, ip := range ips {
 				dst, _ = netlink.ParseIPNet(ip + "/32")
-				_ = netlink.RouteDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst})
+				_ = routeDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst})
 			}
 
 			return true
 		})
 	}
 
-	if len(cSess.DNS) > 0 || len(cSess.DNS6) > 0 {
+	if splitDNSByResolved.Swap(false) {
+		_, _ = base.HelperExec("resolvectl", []string{"revert", cSess.TunName}, "")
+	} else if len(cSess.DNS) > 0 || len(cSess.DNS6) > 0 {
 		restoreDNS(cSess)
 	}
 }
@@ -256,7 +363,7 @@ func DynamicAddIncludeRoutes(ips []string) {
 	for _, ip := range ips {
 		dst, _ := netlink.ParseIPNet(ip + "/32")
 		route := netlink.Route{LinkIndex: ifaceIndex, Dst: dst, Priority: 6}
-		_ = netlink.RouteAdd(&route)
+		_ = routeAdd(&route)
 	}
 }
 
@@ -267,7 +374,7 @@ func DynamicAddExcludeRoutes(ips []string) {
 	for _, ip := range ips {
 		dst, _ := netlink.ParseIPNet(ip + "/32")
 		route := netlink.Route{LinkIndex: localInterfaceIndex, Dst: dst, Gw: gateway, Priority: 5}
-		_ = netlink.RouteAdd(&route)
+		_ = routeAdd(&route)
 	}
 }
 
@@ -293,11 +400,11 @@ func GetLocalInterface() error {
 }
 
 func delAllRoute(route *netlink.Route) {
-	err := netlink.RouteDel(route)
-	if err != nil {
-		return
+	for i := 0; i < 64; i++ {
+		if err := routeDel(route); err != nil {
+			return
+		}
 	}
-	delAllRoute(route)
 }
 
 func routingError(dst *net.IPNet, err error) error {
@@ -305,46 +412,56 @@ func routingError(dst *net.IPNet, err error) error {
 }
 
 func setDNS(cSess *session.ConnSession) {
+	splitDNSByResolved.Store(false)
 	// dns（v4 + v6，resolv.conf 的 nameserver 原生支持 v6 地址）
 	allDNS := append(append([]string{}, cSess.DNS...), cSess.DNS6...)
-	if len(allDNS) > 0 {
-		// 使用动态域名路由时 DNS 一定走 VPN 才能进行流量分析
-		if len(cSess.DynamicSplitIncludeDomains) > 0 {
-			DynamicAddIncludeRoutes(cSess.DNS)
-		}
-
-		// 部分云服务器会在设置路由时重写 /etc/resolv.conf，延迟两秒再设置
-		go func() {
-			backup := "/tmp/resolv.conf.bak"
-			utils.CopyFile(backup, "/etc/resolv.conf")
-
-			var dnsString strings.Builder
-			for _, dns := range allDNS {
-				dnsString.WriteString(fmt.Sprintf("nameserver %s\n", dns))
-			}
-			select {
-			case <-time.After(2 * time.Second):
-			case <-cSess.CloseChan:
-				return
-			}
-			select {
-			case <-cSess.CloseChan:
-				return
-			default:
-			}
-			// OpenWrt 会将 127.0.0.1 写在最下面，影响其上面的解析
-			err := utils.NewRecord("/etc/resolv.conf").Write(dnsString.String(), false)
-			if err != nil {
-				base.Error("set DNS failed")
-			}
-		}()
+	if len(allDNS) == 0 {
+		return
 	}
+	// 使用动态域名路由时 DNS 一定走 VPN 才能进行流量分析
+	if len(cSess.DynamicSplitIncludeDomains) > 0 {
+		DynamicAddIncludeRoutes(cSess.DNS)
+	}
+	backup, err := base.HelperReadResolvConf()
+	if err != nil {
+		base.Error("读取 /etc/resolv.conf 失败: ", err)
+		return
+	}
+	resolvMu.Lock()
+	resolvBackup = backup
+	resolvMu.Unlock()
+
+	var dnsString strings.Builder
+	for _, dns := range allDNS {
+		dnsString.WriteString(fmt.Sprintf("nameserver %s\n", dns))
+	}
+	// 部分云服务器会在设置路由时重写 /etc/resolv.conf，延迟两秒再设置
+	go func() {
+		select {
+		case <-time.After(2 * time.Second):
+		case <-cSess.CloseChan:
+			return
+		}
+		select {
+		case <-cSess.CloseChan:
+			return
+		default:
+		}
+		if err := base.HelperWriteResolvConf(dnsString.String()); err != nil {
+			base.Error("set DNS failed: ", err)
+		}
+	}()
 }
 
 func restoreDNS(cSess *session.ConnSession) {
-	// dns
-	// 软件崩溃会导致无法恢复 resolv.conf 从而无法上网，需要重启系统
-	if len(cSess.DNS) > 0 || len(cSess.DNS6) > 0 {
-		utils.CopyFile("/etc/resolv.conf", "/tmp/resolv.conf.bak")
+	resolvMu.Lock()
+	backup := resolvBackup
+	resolvBackup = ""
+	resolvMu.Unlock()
+	if backup == "" {
+		return
+	}
+	if err := base.HelperWriteResolvConf(backup); err != nil {
+		base.Error("恢复 DNS 失败: ", err)
 	}
 }
