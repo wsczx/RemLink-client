@@ -10,10 +10,13 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
 	"unsafe"
+
+	"remlink-client/base"
 
 	"golang.org/x/net/ipv6"
 	"golang.org/x/sys/unix"
@@ -99,52 +102,31 @@ func (tun *NativeTun) routineRouteListener(tunIfindex int) {
 }
 
 func CreateTUN(name string, mtu int) (Device, error) {
-	ifIndex := -1
+	unit := 0
 	if name != "utun" {
+		var ifIndex int
 		_, err := fmt.Sscanf(name, "utun%d", &ifIndex)
 		if err != nil || ifIndex < 0 {
 			return nil, fmt.Errorf("Interface name must be utun[0-9]*")
 		}
+		unit = ifIndex + 1
 	}
 
-	fd, err := socketCloexec(unix.AF_SYSTEM, unix.SOCK_DGRAM, 2)
+	fd, tunName, err := base.HelperOpenTUN(unit)
 	if err != nil {
 		return nil, err
 	}
-
-	ctlInfo := &unix.CtlInfo{}
-	copy(ctlInfo.Name[:], utunControlName)
-	err = unix.IoctlCtlInfo(fd, ctlInfo)
-	if err != nil {
-		unix.Close(fd)
-		return nil, fmt.Errorf("IoctlGetCtlInfo: %w", err)
-	}
-
-	sc := &unix.SockaddrCtl{
-		ID:   ctlInfo.Id,
-		Unit: uint32(ifIndex) + 1,
-	}
-
-	err = unix.Connect(fd, sc)
-	if err != nil {
-		unix.Close(fd)
-		return nil, err
-	}
-
-	err = unix.SetNonblock(fd, true)
-	if err != nil {
-		unix.Close(fd)
+	if err := unix.SetNonblock(fd, true); err != nil {
+		_ = unix.Close(fd)
 		return nil, err
 	}
 	tun, err := CreateTUNFromFile(fd, mtu)
-
-	if err == nil && name == "utun" {
+	if err == nil && tunName != "" {
 		fname := os.Getenv("WG_TUN_NAME_FILE")
 		if fname != "" {
-			os.WriteFile(fname, []byte(tun.(*NativeTun).name+"\n"), 0o400)
+			os.WriteFile(fname, []byte(tunName+"\n"), 0o400)
 		}
 	}
-
 	return tun, err
 }
 
@@ -174,13 +156,11 @@ func CreateTUNFromFile(fd int, mtu int) (Device, error) {
 		return nil, err
 	}
 
-	tun.routeSocket, err = socketCloexec(unix.AF_ROUTE, unix.SOCK_RAW, unix.AF_UNSPEC)
-	if err != nil {
-		tun.tunFile.Close()
-		return nil, err
+	tun.routeSocket = -1
+	if rs, e := socketCloexec(unix.AF_ROUTE, unix.SOCK_RAW, unix.AF_UNSPEC); e == nil {
+		tun.routeSocket = rs
+		go tun.routineRouteListener(tunIfindex)
 	}
-
-	go tun.routineRouteListener(tunIfindex)
 
 	if mtu > 0 {
 		err = tun.setMTU(mtu)
@@ -277,26 +257,8 @@ func (tun *NativeTun) Close() error {
 }
 
 func (tun *NativeTun) setMTU(n int) error {
-	fd, err := socketCloexec(
-		unix.AF_INET,
-		unix.SOCK_DGRAM,
-		0,
-	)
-	if err != nil {
-		return err
-	}
-
-	defer unix.Close(fd)
-
-	var ifr unix.IfreqMTU
-	copy(ifr.Name[:], tun.name)
-	ifr.MTU = int32(n)
-	err = unix.IoctlSetIfreqMTU(fd, &ifr)
-	if err != nil {
-		return fmt.Errorf("failed to set MTU on %s: %w", tun.name, err)
-	}
-
-	return nil
+	_, err := base.HelperExec("ifconfig", []string{tun.name, "mtu", strconv.Itoa(n)}, "")
+	return err
 }
 
 func (tun *NativeTun) MTU() (int, error) {

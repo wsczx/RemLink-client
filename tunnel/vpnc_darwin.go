@@ -102,8 +102,10 @@ func SetRoutes(cSess *session.ConnSession) error {
 		}
 	}
 
-	// dns
-	if len(cSess.DNS) > 0 || len(cSess.DNS6) > 0 {
+	// dns：Split-DNS 且非全量 DNS 隧道时仅对指定域名走隧道 DNS，否则全局接管
+	if len(cSess.SplitDNS) > 0 && !cSess.TunnelAllDNS && (len(cSess.DNS) > 0 || len(cSess.DNS6) > 0) {
+		err = setSplitDNS(cSess)
+	} else if len(cSess.DNS) > 0 || len(cSess.DNS6) > 0 {
 		err = setDNS(cSess)
 	}
 
@@ -118,12 +120,18 @@ func getGateway6() string {
 	if cachedGateway6 != "" {
 		return cachedGateway6
 	}
-	out, err := exec.Command("sh", "-c", "route -n get -inet6 default 2>/dev/null | awk '/gateway:/{print $2}'").Output()
+	out, err := exec.Command("route", "-n", "get", "-inet6", "default").Output()
 	if err != nil {
 		return ""
 	}
-	cachedGateway6 = strings.TrimSpace(string(out))
-	return cachedGateway6
+	for _, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "gateway:") {
+			cachedGateway6 = strings.TrimSpace(strings.TrimPrefix(line, "gateway:"))
+			return cachedGateway6
+		}
+	}
+	return ""
 }
 
 func ResetRoutes(cSess *session.ConnSession) {
@@ -234,17 +242,18 @@ func routingError(dst string, err error) error {
 
 func execCmd(args []string) error {
 	for _, cmdStr := range args {
-		cmd := exec.Command("sh", "-c", cmdStr)
-		stdoutStderr, err := cmd.CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("%s %s %s", err, cmd.String(), string(stdoutStderr))
+		parts := strings.Fields(cmdStr)
+		if len(parts) == 0 {
+			continue
+		}
+		if _, err := base.HelperExec(parts[0], parts[1:], ""); err != nil {
+			return fmt.Errorf("%s: %w", cmdStr, err)
 		}
 	}
 	return nil
 }
 
 func setDNS(cSess *session.ConnSession) error {
-
 	if len(cSess.DynamicSplitIncludeDomains) > 0 {
 		DynamicAddIncludeRoutes(cSess.DNS)
 	}
@@ -275,11 +284,35 @@ func setDNS(cSess *session.ConnSession) error {
 		close
 	`, strings.Join(allDNS, " "), cSess.TunName, cSess.VPNAddress, cSess.VPNAddress, cSess.TunName, override, cSess.TunName)
 
-	cmd := exec.Command("scutil")
-	cmd.Stdin = strings.NewReader(command)
+	output, err := base.HelperExec("scutil", nil, command)
+	if err != nil {
+		base.Error(err, output)
+	}
+	return err
+}
 
-	// 执行命令并获取输出
-	output, err := cmd.CombinedOutput()
+// 仅对 SplitDNS 指定域名走隧道 DNS，其余域名沿用本地解析
+func setSplitDNS(cSess *session.ConnSession) error {
+	allDNS := append(append([]string{}, cSess.DNS...), cSess.DNS6...)
+	domains := make([]string, 0, len(cSess.SplitDNS))
+	for _, d := range cSess.SplitDNS {
+		d = strings.TrimPrefix(strings.TrimSpace(d), ".")
+		if d != "" {
+			domains = append(domains, d)
+		}
+	}
+	if len(domains) == 0 {
+		return setDNS(cSess)
+	}
+	command := fmt.Sprintf(`
+		open
+		d.init
+		d.add ServerAddresses * %s
+		d.add SupplementalMatchDomains * %s
+		set State:/Network/Service/%s/DNS
+		close
+	`, strings.Join(allDNS, " "), strings.Join(domains, " "), cSess.TunName)
+	output, err := base.HelperExec("scutil", nil, command)
 	if err != nil {
 		base.Error(err, output)
 	}
@@ -294,11 +327,7 @@ func restoreDNS(cSess *session.ConnSession) {
         close
 	`, cSess.TunName, cSess.TunName)
 
-	cmd := exec.Command("scutil")
-	cmd.Stdin = strings.NewReader(command)
-
-	// 执行命令并获取输出
-	output, err := cmd.CombinedOutput()
+	output, err := base.HelperExec("scutil", nil, command)
 	if err != nil {
 		base.Error(err, output)
 	}
