@@ -1,0 +1,149 @@
+import { defineStore } from "pinia";
+import { ref, computed } from "vue";
+import { ClientService, cleanError, onEvent } from "../api/client";
+import { useWebAppsStore } from "./webapps";
+import type {
+  TunnelInfo,
+  TunnelStats,
+  ConnStatus,
+  AppEvent,
+} from "../wailsjs/go/ClientService/models";
+
+export const useConnectionStore = defineStore("connection", () => {
+  const status = ref<ConnStatus>("idle");
+  const server = ref("");
+  const group = ref("");
+  const tunnel = ref<TunnelInfo | null>(null);
+  const stats = ref<TunnelStats | null>(null);
+  const error = ref("");
+  const rxRate = ref(0); // 实时下行速率（字节/秒，由两次采样差计算）
+  const txRate = ref(0); // 实时上行速率
+
+  const connectedAt = ref(0);
+  const tick = ref(0); // 每秒自增，驱动时长重算
+  let loadSeq = 0;
+  let lastStatsAt = 0;
+  let polling = false;
+
+  const connected = computed(() => status.value === "connected");
+  const busy = computed(() =>
+    ["connecting", "reconnecting", "need_auth"].includes(status.value),
+  );
+  const duration = computed(() => {
+    tick.value; // 依赖 tick 触发重算
+    return connectedAt.value
+      ? Math.floor((Date.now() - connectedAt.value) / 1000)
+      : 0;
+  });
+
+  function applyEvent(e: AppEvent) {
+    if (e.kind === "status" && e.status) {
+      status.value = e.status;
+      if (e.status === "connected") {
+        connectedAt.value = Date.now();
+        error.value = "";
+        void load();
+        useWebAppsStore().refresh();
+      }
+      if (e.status === "disconnected" || e.status === "error") {
+        loadSeq++;
+        connectedAt.value = 0;
+        lastStatsAt = 0;
+        group.value = "";
+        useWebAppsStore().clear();
+      }
+    }
+    if (e.kind === "tunnel" && e.tunnel) tunnel.value = e.tunnel;
+    if (e.kind === "error") error.value = e.message || "连接错误";
+  }
+
+  async function load() {
+    const seq = ++loadSeq;
+    try {
+      const st = (await ClientService.GetStatus()) as Record<string, any>;
+      if (seq !== loadSeq) return;
+      if (st.status) status.value = st.status as ConnStatus;
+      server.value = (st.server as string) || "";
+      group.value = (st.group as string) || "";
+      if (st.tunnel) tunnel.value = st.tunnel as TunnelInfo;
+      if (st.error) error.value = st.error as string;
+      if (
+        st.status === "connected" &&
+        typeof st.duration_secs === "number" &&
+        st.duration_secs > 0
+      ) {
+        connectedAt.value = Date.now() - (st.duration_secs as number) * 1000;
+      }
+    } catch (e) {
+      console.warn("[remlink] GetStatus:", cleanError(e));
+    }
+  }
+
+  async function connect(raw: string) {
+    error.value = "";
+    await ClientService.Connect(raw);
+  }
+
+  async function connectWithOtherAccount(raw: string) {
+    error.value = "";
+    await ClientService.ConnectWithOtherAccount(raw);
+  }
+
+  async function disconnect() {
+    await ClientService.Disconnect();
+  }
+
+  async function pollStats() {
+    tick.value++;
+    if (!connected.value) {
+      stats.value = null;
+      rxRate.value = 0;
+      txRate.value = 0;
+      lastStatsAt = 0;
+      return;
+    }
+    if (polling) return;
+    polling = true;
+    try {
+      const prev = stats.value;
+      const prevAt = lastStatsAt;
+      const now = Date.now();
+      const next = await ClientService.GetStats();
+      if (!connected.value) return;
+      stats.value = next;
+      lastStatsAt = now;
+      if (prev && next && prevAt > 0) {
+        const dt = Math.max((now - prevAt) / 1000, 0.1);
+        const dr = (next.rx_bytes ?? 0) - (prev.rx_bytes ?? 0);
+        const ur = (next.tx_bytes ?? 0) - (prev.tx_bytes ?? 0);
+        rxRate.value = dr > 0 ? Math.round(dr / dt) : 0;
+        txRate.value = ur > 0 ? Math.round(ur / dt) : 0;
+      }
+    } catch (e) {
+      console.warn("[remlink] GetStats:", cleanError(e));
+    } finally {
+      polling = false;
+    }
+  }
+
+  onEvent(applyEvent);
+  return {
+    status,
+    server,
+    group,
+    tunnel,
+    stats,
+    error,
+    rxRate,
+    txRate,
+    connected,
+    busy,
+    duration,
+    applyEvent,
+    load,
+    connect,
+    connectWithOtherAccount,
+    disconnect,
+    pollStats,
+  };
+});
