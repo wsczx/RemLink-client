@@ -13,8 +13,10 @@
 - 新增：门户能力平替，涵盖内网应用（WebVPN 一键直达）、设备查看与下线、证书列表与 P12/PEM 下载、账户资料/分组权限/改密/OTP、公告与通知
 - 新增：P12/PEM 客户端证书认证，服务端证书指纹首次信任与变更拒绝
 - 新增：凭据 AES-GCM 加密保存、按服务器清除与「用其他账号登录」
-- 新增：Kill Switch 断网保护（Windows WFP、Linux iptables）、Windows 开机自启（计划任务优先、注册表 Run 回退）与 Wintun 驱动自愈
+- 新增：Kill Switch 断网保护（Windows WFP、Linux iptables、macOS pf anchor）、Linux/macOS/Windows 三平台开机自启（XDG / LaunchAgent / 计划任务优先+Run 回退）与 Wintun 驱动自愈
 - 新增：设置页（连接偏好、服务端、安全、日志、关于）、日志级别与网关/DNS 诊断工具
+- 新增：macOS 一次性管理员助手（setuid root + Unix socket 白名单命令），首次连接弹管理员密码安装，应用本体保持普通权限即可创建 utun、配置路由/DNS 与 pf 断网保护
+- 新增：Linux 一次性 root 助手（pkexec/sudo 安装 setuid root + Unix socket 白名单命令），首次连接授权安装，应用本体保持普通用户权限即可创建 tun、配置路由/DNS 与 iptables 断网保护；分发包含 `.desktop`、PNG 图标与 `install.sh`
 
 ### 修复
 
@@ -24,9 +26,15 @@
 - 修复：配置文件损坏后无法启动，证书信任库/客户端证书读取失败或 JSON 损坏时降级忽略，落盘统一改为原子写
 - 修复：WebAuth 第三方认证回调失败仅给出笼统提示；关闭「记住账号密码」清除失败仍提示成功；断开 VPN 后内网应用残留；连接成功后门户数据为空
 - 修复：Windows 反复连接后创建虚拟网卡失败、关闭窗口最小化到托盘开关无效、建立隧道时 `netsh`/`powershell` 闪出控制台窗口
+- 修复：macOS 运行裸二进制报「notifications require a valid bundle identifier」无法启动且无图标；改为发布带 `CFBundleIdentifier` 与 `.icns` 图标的 `RemLink.app` 应用包
+- 修复：macOS 无边框窗口无法拖动；标题栏改用 Wails v3 的 `--wails-draggable: drag` 机制
+- 修复：macOS 点击 WebVPN 应用卡片跳登录页；打开应用时不再先加载无会话的门户页，直接带 `webvpn_grant` 打开目标地址
+- 修复：macOS 下 DTLS 握手超时回落 TCP；按服务端地址族固定使用 `udp4`/`udp6`，避免双栈 IPv4-mapped IPv6 套接字
 
 ### 优化
 
 - 优化：统一视觉与深浅主题，首页改为圆形电源键 + 卡片式服务器选择，各页卡片化布局与信息分组
 - 优化：双击 exe 自动请求管理员权限，WebView2 用户数据目录与配置/凭据目录统一
 - 优化：底层协议日志与客户端日志合并落盘，格式与服务端一致
+- 优化：macOS 一次编译产出 Intel + Apple Silicon 通用 `RemLink.app`，构建目标统一为 `build-macos` / `build-macos-amd64` / `build-macos-arm64`
+- 优化：所有平台构建产物统一输出到 `artifact-dist/`，中间编译文件收敛到 `build/`，不再散落在仓库根目录

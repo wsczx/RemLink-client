@@ -12,7 +12,7 @@ set -euo pipefail
 
 REPO_PUBLIC="wsczx/RemLink-client"
 GITEE_REPO="${GITEE_REPO:-wsczx/RemLink-client}"
-TARGETS="${TARGETS:-windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64}"
+TARGETS="${TARGETS:-windows/amd64 windows/arm64 linux/amd64 linux/arm64 macos/universal}"
 
 c_red()    { printf '\033[31m%s\033[0m\n' "$*"; }
 c_green()  { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -76,16 +76,26 @@ body=$(printf '%s\n' "$body" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' | sed '/./,
 [ -z "$body" ] && body="RemLink 客户端 v${VER} 发布"
 
 c_blue "构建各平台产物"
+rm -rf artifact-dist
 mkdir -p artifact-dist
-rm -f artifact-dist/*
 for target in $TARGETS; do
   os="${target%/*}"
   arch="${target#*/}"
-  out="remlink-client"
-  [ "$os" = "windows" ] && out="remlink-client.exe"
   bash scripts/build_docker.sh "$os" "$arch" || die "构建 ${os}/${arch} 失败"
-  mv -f "$out" "artifact-dist/remlink-client-${os}-${arch}${out#remlink-client}"
-  log "产物: artifact-dist/remlink-client-${os}-${arch}${out#remlink-client}"
+  if [ "$os" = "darwin" ] || [ "$os" = "macos" ]; then
+    bundle="RemLink-${arch}.app"
+    [ "$arch" = "universal" ] && bundle="RemLink.app"
+    zip_file="remlink-client-${os}-${arch}.app.zip"
+    (cd artifact-dist && rm -f "$zip_file" && zip -qr "$zip_file" "$bundle") || die "打包 ${os}/${arch} 失败"
+    rm -rf "artifact-dist/$bundle"
+    target="artifact-dist/$zip_file"
+  elif [ "$os" = "linux" ]; then
+    target="artifact-dist/remlink-client-linux-${arch}.tar.gz"
+  else
+    target="artifact-dist/remlink-client-${os}-${arch}.exe"
+  fi
+  [ -f "$target" ] || die "未找到构建产物: $target"
+  log "产物: $target"
 done
 ls artifact-dist/* >/dev/null 2>&1 || die "artifact-dist 为空，无产物可发布"
 

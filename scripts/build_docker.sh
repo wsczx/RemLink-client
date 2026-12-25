@@ -5,8 +5,8 @@ set -e
 
 OS="${1:-windows}"
 ARCH="${2:-amd64}"
-case "$OS" in windows|linux|darwin) ;; *) echo "不支持的系统: $OS"; exit 1;; esac
-case "$ARCH" in amd64|arm64) ;; *) echo "不支持的架构: $ARCH"; exit 1;; esac
+case "$OS" in windows|linux|darwin|macos) ;; *) echo "不支持的系统: $OS"; exit 1;; esac
+case "$ARCH" in amd64|arm64|universal) ;; *) echo "不支持的架构: $ARCH"; exit 1;; esac
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR/.."

@@ -33,7 +33,7 @@ RemLink 服务端（[wsczx/RemLink](https://github.com/wsczx/RemLink)）的专�
 
 ## 下载
 
-从 [Releases](https://github.com/wsczx/RemLink-client/releases) 下载对应平台的构建产物，发布包命名 `remlink-client-<系统>-<架构>`（Windows 带 `.exe`）。Windows 双击 exe 会自动请求管理员权限，无需右键「以管理员身份运行」。
+从 [Releases](https://github.com/wsczx/RemLink-client/releases) 下载对应平台的构建产物，发布包命名 `remlink-client-<系统>-<架构>`（Windows 带 `.exe`，macOS 为 `RemLink.app` 通用应用包压缩包，同时支持 Intel 与 Apple Silicon，Linux 为 `.tar.gz`）。Windows 双击 exe 会自动请求管理员权限，无需右键「以管理员身份运行」；macOS 请解压后双击 `RemLink.app` 运行，不要直接执行包内二进制；Linux 解压后执行 `./install.sh`（默认装到 `~/.local`，需系统级安装可用 `PREFIX=/usr sudo ./install.sh`）。macOS 首次连接时会弹出系统管理员密码框，一次性安装 `/Library/Application Support/RemLink/remlink-helper`；Linux 首次连接时会通过 `pkexec`（无则 `sudo`）一次性安装 `/usr/local/libexec/remlink-helper`。两平台应用本体始终以普通用户权限运行。
 
 ## 功能特性
 
@@ -71,7 +71,7 @@ RemLink 服务端（[wsczx/RemLink](https://github.com/wsczx/RemLink)）的专�
 
 ### 安全与运维
 
-- Kill Switch 断网保护：Windows WFP、Linux iptables（需 root），隧道异常断开时阻断明文出网
+- Kill Switch 断网保护：Windows WFP、Linux iptables（管理员助手代理）、macOS pf anchor，隧道异常断开时阻断明文出网
 - Windows 开机自启：计划任务优先（最高权限、登录免 UAC），失败回退注册表 Run 项
 - Windows Wintun 虚拟网卡驱动自愈与一键修复
 - 日志级别（Debug / Info / Warn / Error）、连接日志查看与打开，底层协议日志与客户端日志合并落盘，格式「时间 文件:行号 [级别] 消息」与服务端一致
@@ -82,7 +82,7 @@ RemLink 服务端（[wsczx/RemLink](https://github.com/wsczx/RemLink)）的专�
 
 ## 首次使用
 
-1. 从 Releases 下载并启动客户端；Windows 双击 exe 会请求管理员权限。
+1. 从 Releases 下载并启动客户端；Windows 双击 exe 会请求管理员权限，Linux 解压后先运行 `./install.sh`。
 2. 在概览页「网关地址」填入服务端 `<域名或IP>:443`，点击「连接并保存」。
 3. 首次连接会记住服务端证书 SHA-1 指纹；若服务端证书更换，需在「设置 → 安全 → 服务端证书指纹」中重置信任。
 4. 按服务端配置的认证流程完成 WebAuth（选组 / 账号密码 / OTP / 短信 / 挑战等），SSO 会弹出独立认证窗口。
@@ -125,11 +125,11 @@ RemLink 服务端（[wsczx/RemLink](https://github.com/wsczx/RemLink)）的专�
 | 平台 | 虚拟网卡 | 断网保护 | 开机自启 | 说明 |
 | --- | --- | --- | --- | --- |
 | Windows (amd64 / arm64) | Wintun（内嵌 DLL，运行时释放到 exe 同目录） | WFP | 计划任务 / 注册表 Run | 功能最完整；NRPT Split-DNS、网卡修复、`requireAdministrator` 清单均在此实现 |
-| Linux (amd64 / arm64) | `/dev/net/tun` + netlink | iptables（需 root 与 iptables） | 不支持 | 构建带 `purego` tag；运行需 WebKit2GTK / Wails 运行时；全局 DNS 接管 |
-| macOS (amd64 / arm64) | utun + `ifconfig` / `route` / `scutil` | 未实现 | 不支持 | 数据面可用，断网保护暂缺；全局 DNS 接管 |
+| Linux (amd64 / arm64) | `/dev/net/tun` + `ip`（一次性 root 助手） | iptables（管理员助手） | XDG autostart | 构建带 `purego` tag；分发包含 `.desktop` 与 PNG 图标及 `install.sh`；全局 DNS 接管与 Split-DNS |
+| macOS (universal: Intel amd64 + Apple Silicon arm64) | utun + `ifconfig` / `route` / `scutil` | pf anchor（管理员助手） | LaunchAgent | 以 `RemLink.app` 应用包运行；Split-DNS 与全局 DNS 接管 |
 
 已知限制：
-- macOS 断网保护（pf）尚未实现；非 Windows 平台不支持开机自启与虚拟网卡修复。
+- Linux 首次连接需通过 `pkexec` 或 `sudo` 授权安装一次性 root 助手，运行还依赖 `/dev/net/tun`、iptables（断网保护）与 WebKit2GTK；非 Windows 平台不支持虚拟网卡修复。
 - 数据压缩只识别与展示，未做编解码；动态域名分流仅作用于 IPv4 DNS 应答包。
 - 找回密码通过邮件链接在浏览器完成；强制改密走 WebAuth 管道。
 
@@ -177,12 +177,13 @@ make build                # 构建 Windows amd64 发布包（默认）
 make build-windows-arm64  # 构建 Windows arm64
 make build-linux          # 构建 Linux amd64
 make build-linux-arm64    # 构建 Linux arm64
-make build-darwin         # 构建 macOS amd64
-make build-darwin-arm64   # 构建 macOS arm64
+make build-macos          # 构建 macOS 通用包（Intel + Apple Silicon，推荐）
+make build-macos-amd64    # 仅构建 macOS Intel（amd64）
+make build-macos-arm64    # 仅构建 macOS Apple Silicon（arm64）
 make clean                # 清理构建产物
 ```
 
-Windows 构建会生成图标与版本资源并嵌入 exe（`scripts/genicon.go`、`wails3 generate syso`、`scripts/windows.manifest`）。
+所有构建产物统一输出到 `artifact-dist/`，中间文件在 `build/`。Windows 构建会生成图标与版本资源并嵌入 exe（`scripts/genicon.go`、`wails3 generate syso`、`scripts/windows.manifest`），产出 `remlink-client-windows-<架构>.exe`；Linux 构建会同时编译 `remlink-helper` 并打包 `.desktop`、PNG 图标、`install.sh` 到 `remlink-client-linux-<架构>.tar.gz`；macOS 产出 `RemLink.app` 或 `RemLink-<架构>.app`。
 
 代码检查与测试：
 

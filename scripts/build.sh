@@ -1,15 +1,22 @@
 #!/bin/bash
 # 交叉编译客户端：scripts/build.sh <os> <arch>
-# os: windows | linux | darwin，arch: amd64 | arm64
+# os: windows | linux | macos(darwin)，arch: amd64 | arm64 | universal(仅 macOS)
+# 最终产物统一输出到 artifact-dist，中间文件在 build
 set -e
 
 OS="${1:-windows}"
 ARCH="${2:-amd64}"
-case "$OS" in windows|linux|darwin) ;; *) echo "不支持的系统: $OS"; exit 1;; esac
-case "$ARCH" in amd64|arm64) ;; *) echo "不支持的架构: $ARCH"; exit 1;; esac
+case "$OS" in windows|linux|darwin|macos) ;; *) echo "不支持的系统: $OS"; exit 1;; esac
+case "$ARCH" in amd64|arm64|universal) ;; *) echo "不支持的架构: $ARCH"; exit 1;; esac
+if [ "$ARCH" = "universal" ] && [ "$OS" != "darwin" ] && [ "$OS" != "macos" ]; then
+    echo "universal 仅支持 macOS"
+    exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR/.."
+
+mkdir -p artifact-dist build
 
 ver=$(cat version 2>/dev/null || echo "0.0.0")
 commitId=$(git rev-parse HEAD 2>/dev/null || echo "unknown")
@@ -22,12 +29,23 @@ echo "  Commit: $(printf '%s' "$commitId" | cut -c1-8)"
 echo "  日期:   $buildDate"
 echo "=============================="
 
-out="remlink-client"
-[ "$OS" = "windows" ] && out="remlink-client.exe"
+echo "生成图标 ..."
+GOWORK=off go run scripts/genicon.go
 
-# Windows 资源（图标 + manifest + 版本信息）生成 .syso 并嵌入 exe
+flags="-H=windowsgui -w -s"
+tags="-tags production"
+if [ "$OS" != "windows" ]; then
+    flags="-w -s"
+    tags="-tags production,purego"
+fi
+goOS="$OS"
+[ "$OS" = "macos" ] && goOS="darwin"
+
 syso=""
+trap '[ -n "$syso" ] && rm -f "$syso"' EXIT
+
 if [ "$OS" = "windows" ]; then
+    # Windows 资源（图标 + manifest + 版本信息）生成 .syso 并嵌入 exe
     if ! command -v wails3 &>/dev/null; then
         export PATH="$(go env GOPATH)/bin:$PATH"
     fi
@@ -37,10 +55,7 @@ if [ "$OS" = "windows" ]; then
         exit 1
     fi
 
-    echo "生成图标 build/icon.ico ..."
-    GOWORK=off go run scripts/genicon.go
     echo "生成版本信息 build/info.json ..."
-    mkdir -p build
     cat > build/info.json <<JSON
 {
   "fixed": {
@@ -65,21 +80,112 @@ JSON
       -manifest scripts/windows.manifest \
       -info build/info.json \
       -out "$syso"
+
+    out="artifact-dist/remlink-client-windows-${ARCH}.exe"
+    echo "交叉编译 $goOS/$ARCH ..."
+    GOWORK=off GOOS="$goOS" GOARCH="$ARCH" CGO_ENABLED=0 \
+      go build -buildvcs=false -trimpath $tags -ldflags "$flags" -o "$out" .
+    rm -f "$syso"
+    syso=""
 fi
 
-echo "交叉编译 $OS/$ARCH ..."
-flags="-H=windowsgui -w -s"
-tags="-tags production"
-if [ "$OS" != "windows" ]; then
-    flags="-w -s"
-    tags="-tags production,purego"
-fi
-GOWORK=off GOOS="$OS" GOARCH="$ARCH" CGO_ENABLED=0 \
-  go build -buildvcs=false -trimpath $tags -ldflags "$flags" -o "$out" .
+if [ "$OS" = "darwin" ] || [ "$OS" = "macos" ]; then
+    if [ "$ARCH" = "universal" ]; then
+        bundle="artifact-dist/RemLink.app"
+    else
+        bundle="artifact-dist/RemLink-${ARCH}.app"
+    fi
+    echo "生成 macOS 应用包 $bundle ..."
+    rm -rf "$bundle"
+    mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+    rm -rf build/macos-amd64 build/macos-arm64
+    mkdir -p build/macos-amd64 build/macos-arm64
 
-[ -n "$syso" ] && rm -f "$syso"
+    for a in amd64 arm64; do
+        if [ "$ARCH" = "universal" ] || [ "$ARCH" = "$a" ]; then
+            echo "编译权限助手 $a ..."
+            GOWORK=off GOOS=darwin GOARCH="$a" CGO_ENABLED=0 \
+              go build -buildvcs=false -trimpath -ldflags "-w -s" \
+              -o "build/macos-$a/remlink-helper" ./cmd
+            echo "编译主程序 $a ..."
+            GOWORK=off GOOS=darwin GOARCH="$a" CGO_ENABLED=0 \
+              go build -buildvcs=false -trimpath $tags -ldflags "$flags" \
+              -o "build/macos-$a/RemLink" .
+        fi
+    done
+
+    if [ "$ARCH" = "universal" ]; then
+        echo "合并 universal 二进制 ..."
+        GOWORK=off go run scripts/macos_universal.go -out "$bundle/Contents/MacOS/RemLink" \
+          build/macos-amd64/RemLink build/macos-arm64/RemLink
+        GOWORK=off go run scripts/macos_universal.go -out "$bundle/Contents/Resources/remlink-helper" \
+          build/macos-amd64/remlink-helper build/macos-arm64/remlink-helper
+    else
+        cp "build/macos-$ARCH/RemLink" "$bundle/Contents/MacOS/RemLink"
+        cp "build/macos-$ARCH/remlink-helper" "$bundle/Contents/Resources/remlink-helper"
+    fi
+    chmod 755 "$bundle/Contents/MacOS/RemLink" "$bundle/Contents/Resources/remlink-helper"
+    cp build/icon.icns "$bundle/Contents/Resources/icon.icns"
+    cat > "$bundle/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>RemLink</string>
+    <key>CFBundleDisplayName</key>
+    <string>RemLink</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.remlink.client</string>
+    <key>CFBundleExecutable</key>
+    <string>RemLink</string>
+    <key>CFBundleIconFile</key>
+    <string>icon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>$ver</string>
+    <key>CFBundleVersion</key>
+    <string>$ver</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+</dict>
+</plist>
+PLIST
+    out="$bundle"
+fi
+
+if [ "$OS" = "linux" ]; then
+    mkdir -p "build/linux-$ARCH"
+    echo "交叉编译 $goOS/$ARCH ..."
+    GOWORK=off GOOS="$goOS" GOARCH="$ARCH" CGO_ENABLED=0 \
+      go build -buildvcs=false -trimpath $tags -ldflags "$flags" -o "build/linux-$ARCH/remlink-client" .
+    echo "编译权限助手 $ARCH ..."
+    GOWORK=off GOOS=linux GOARCH="$ARCH" CGO_ENABLED=0 \
+      go build -buildvcs=false -trimpath -ldflags "-w -s" \
+      -o "build/linux-$ARCH/remlink-helper" ./cmd
+    cp scripts/install_linux.sh build/linux-$ARCH/install.sh
+    cp scripts/remlink-client.desktop build/linux-$ARCH/remlink-client.desktop
+    cp build/icon.png build/linux-$ARCH/icon.png
+    chmod 755 "build/linux-$ARCH/remlink-client" "build/linux-$ARCH/remlink-helper" "build/linux-$ARCH/install.sh"
+    out="artifact-dist/remlink-client-linux-${ARCH}.tar.gz"
+    echo "生成 Linux 分发包 $out ..."
+    tar -C "build/linux-$ARCH" -czf "$out" remlink-client remlink-helper install.sh remlink-client.desktop icon.png
+fi
 
 echo "=============================="
-ls -lh "$out"
-file "$out"
+if [ "$OS" = "darwin" ] || [ "$OS" = "macos" ]; then
+    ls -lh "$out/Contents/MacOS/RemLink" "$out/Contents/Info.plist" "$out/Contents/Resources/icon.icns" "$out/Contents/Resources/remlink-helper"
+    file "$out/Contents/MacOS/RemLink" "$out/Contents/Resources/remlink-helper"
+elif [ "$OS" = "linux" ]; then
+    ls -lh "build/linux-$ARCH/remlink-client" "build/linux-$ARCH/remlink-helper" "$out"
+    file "build/linux-$ARCH/remlink-client" "build/linux-$ARCH/remlink-helper" "$out"
+else
+    ls -lh "$out"
+    file "$out"
+fi
 echo "完成: $SCRIPT_DIR/../$out"
