@@ -45,6 +45,9 @@
   --card-shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.08);
   --glow-primary: rgba(64, 158, 255, 0.35);
   --glow-success: rgba(103, 194, 58, 0.45);
+  --canvas-grid: rgba(64, 158, 255, 0.045);
+  --canvas-glow: rgba(64, 158, 255, 0.16);
+  --ring-track: #d9e7f8;
 
   --text-primary: #303133;
   --text-regular: #606266;
@@ -89,6 +92,9 @@ html.dark {
   --card-shadow-hover: 0 4px 18px rgba(0, 0, 0, 0.3);
   --glow-primary: rgba(64, 158, 255, 0.55);
   --glow-success: rgba(103, 194, 58, 0.65);
+  --canvas-grid: rgba(64, 158, 255, 0.055);
+  --canvas-glow: rgba(64, 158, 255, 0.22);
+  --ring-track: #243250;
 
   --text-primary: #e6edf3;
   --text-regular: #b1bac4;

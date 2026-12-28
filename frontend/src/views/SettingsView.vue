@@ -7,7 +7,6 @@
       </div>
     </header>
 
-    <!-- 连接偏好 -->
     <div class="set-group">
       <div class="set-group-title">连接偏好</div>
       <div class="set-card">
@@ -43,12 +42,11 @@
       </div>
     </div>
 
-    <!-- 服务端 -->
     <div class="set-group">
       <div class="set-group-title">服务端</div>
       <div class="set-card">
-        <div v-if="servers.length" class="srv-list">
-          <div v-for="s in servers" :key="s.host" class="set-row">
+        <div v-if="serversStore.servers.length" class="srv-list">
+          <div v-for="s in serversStore.servers" :key="s.host" class="set-row">
             <div class="set-info">
               <div class="set-name">{{ s.name || s.host }}</div>
               <div class="set-hint mono">{{ s.host }}</div>
@@ -63,7 +61,6 @@
       </div>
     </div>
 
-    <!-- 安全 -->
     <div class="set-group">
       <div class="set-group-title">安全</div>
       <div class="set-card">
@@ -111,7 +108,6 @@
       </div>
     </div>
 
-    <!-- 诊断 -->
     <div class="set-group">
       <div class="set-group-title">诊断与账户</div>
       <div class="set-card">
@@ -136,7 +132,6 @@
       </div>
     </div>
 
-    <!-- 关于 -->
     <div class="set-group">
       <div class="set-group-title">关于</div>
       <div class="set-card about-card">
@@ -145,7 +140,7 @@
             <div class="set-name">{{ brand.name || "RemLink" }}</div>
             <div class="set-hint">{{ brand.tagline || "企业级安全远程接入" }}</div>
           </div>
-          <span class="ver-tag">v{{ brand.version || "0.1.1" }}</span>
+          <span class="ver-tag">{{ brand.version ? "v" + brand.version : "—" }}</span>
         </div>
         <div class="set-row">
           <div class="set-info">
@@ -177,15 +172,16 @@ import {
 } from "naive-ui";
 import { ClientService, cleanError } from "../api/client";
 import { useConnectionStore } from "../stores/connection";
+import { useServersStore } from "../stores/servers";
 import type { ThemeMode } from "../theme/tokens";
 
 const props = defineProps<{ themeMode: ThemeMode }>();
 const emit = defineEmits<{ (e: "toggle-theme"): void; (e: "open-certs"): void }>();
 
 const conn = useConnectionStore();
+const serversStore = useServersStore();
 const message = useMessage();
 const dialog = useDialog();
-const servers = ref<Array<{ name: string; host: string }>>([]);
 const brand = ref<Record<string, any>>({});
 const ksOn = ref(false);
 const fingerprint = ref("");
@@ -215,15 +211,14 @@ const logLevelOptions = [
 async function load() {
   const safe = <T>(p: Promise<T>, fallback: T) =>
     p.catch((e) => { console.warn("[remlink] settings:", cleanError(e)); return fallback; });
-  const [s, b, fp, ks, p, creds] = await Promise.all([
-    safe(ClientService.GetServers(), []),
+  const [, b, fp, ks, p, creds] = await Promise.all([
+    safe(serversStore.load(), undefined),
     safe(ClientService.Brand(), {}),
     safe(ClientService.TrustedCertFingerprint(), ""),
     safe(ClientService.GetKillSwitch(), false),
     safe(ClientService.GetPreferences(), {}),
     safe(ClientService.GetSavedCredentials(), []),
   ]);
-  servers.value = s || [];
   brand.value = b || {};
   fingerprint.value = fp || "";
   ksOn.value = !!ks;
@@ -340,8 +335,7 @@ function remove(host: string) {
     positiveText: "删除",
     onPositiveClick: async () => {
       try {
-        await ClientService.RemoveServer(host);
-        await load();
+        await serversStore.remove(host);
       } catch (e) {
         message.error(cleanError(e));
       }

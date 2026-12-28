@@ -91,11 +91,6 @@
               <div class="total-label">已连接</div>
             </div>
           </div>
-          <div class="chips" v-if="chips.length">
-            <span v-for="c in chips" :key="c.label" class="chip">
-              <span class="chip-k">{{ c.label }}</span>{{ c.value }}
-            </span>
-          </div>
         </div>
 
         <!-- 右：连接详情 -->
@@ -207,13 +202,6 @@ const authLabel = computed(() => {
   return `${t} 用户`;
 });
 
-const chips = computed(() => {
-  const out: Array<{ label: string; value: string }> = [];
-  const p = policyStore.policy?.policy;
-  if (p) out.push({ label: "模式", value: p.split_dns ? "分流模式" : "全局模式" });
-  return out;
-});
-
 const connectingText = computed(() => {
   switch (conn.status) {
     case "reconnecting": return "正在重连…";
@@ -260,19 +248,43 @@ function formatTime(raw: unknown): string {
 
 <style scoped>
 .overview {
-  display: flex;
-  flex-direction: column;
-  padding: 16px 28px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+
+.overview::before,
+.overview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.overview::before {
+  background-image:
+    linear-gradient(var(--canvas-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 8%, transparent 72%);
+  mask-image: radial-gradient(ellipse at 50% 45%, #000 8%, transparent 72%);
+}
+
+.overview::after {
+  background: radial-gradient(ellipse 60% 50% at 50% 45%, var(--canvas-glow) 0%, transparent 72%);
 }
 
 .hero-center {
-  flex: 1;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 100%;
+  padding: 12px 0 24px;
 }
 
 /* ── 已连接仪表盘 ── */
@@ -550,29 +562,6 @@ function formatTime(raw: unknown): string {
   margin-top: 3px;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: 8px;
-  background: var(--color-primary-bg);
-  color: var(--color-primary);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.chip-k {
-  opacity: 0.75;
-}
-
 /* ── 右：连接详情 ── */
 .detail-panel {
   display: flex;
@@ -689,21 +678,21 @@ function formatTime(raw: unknown): string {
 /* ── 连接中动画 ── */
 .spin-ring {
   position: relative;
-  width: 112px;
-  height: 112px;
+  width: 160px;
+  height: 160px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-warning);
+  color: var(--color-primary);
 }
 
 .spin-track {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 3px solid var(--warning-bg);
-  border-top-color: var(--color-warning);
+  border: 2px solid var(--ring-track);
+  border-top-color: var(--color-primary);
   animation: spin 1s linear infinite;
 }
 

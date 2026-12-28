@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { ClientService } from "../api/client";
+import { ClientService, onEvent } from "../api/client";
 import type { ServerEntry } from "../wailsjs/go/ClientService/models";
 
 export const useServersStore = defineStore("servers", () => {
@@ -16,6 +16,10 @@ export const useServersStore = defineStore("servers", () => {
     await ClientService.RemoveServer(raw);
     await load();
   }
+
+  onEvent((e) => {
+    if (e.kind === "servers") void load();
+  });
 
   return { servers, last, load, remove };
 });
