@@ -19,6 +19,7 @@ cd "$SCRIPT_DIR/.."
 mkdir -p artifact-dist build
 
 ver=$(cat version 2>/dev/null || echo "0.0.0")
+verFlag="-X remlink-client/base.appVer=$ver"
 commitId=$(git rev-parse HEAD 2>/dev/null || echo "unknown")
 buildDate=$(date -Iseconds)
 
@@ -32,10 +33,10 @@ echo "=============================="
 echo "生成图标 ..."
 GOWORK=off go run scripts/genicon.go
 
-flags="-H=windowsgui -w -s"
+flags="-H=windowsgui -w -s $verFlag"
 tags="-tags production"
 if [ "$OS" != "windows" ]; then
-    flags="-w -s"
+    flags="-w -s $verFlag"
     tags="-tags production,purego"
 fi
 goOS="$OS"
@@ -85,6 +86,11 @@ JSON
     echo "交叉编译 $goOS/$ARCH ..."
     GOWORK=off GOOS="$goOS" GOARCH="$ARCH" CGO_ENABLED=0 \
       go build -buildvcs=false -trimpath $tags -ldflags "$flags" -o "$out" .
+    # upx 不支持 win64/arm64
+    if [ "$ARCH" = "amd64" ]; then
+        echo "压缩 $out ..."
+        upx --best "$out"
+    fi
     rm -f "$syso"
     syso=""
 fi
