@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // 按 host:port 保存首次信任的服务端证书指纹（SHA-1 大写十六进制）
@@ -90,10 +92,21 @@ func (s *CertStore) save() error {
 func normalizeHost(host string) string {
 	host = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(host), "https://"), "http://")
 	host = strings.TrimSuffix(host, "/")
-	if host != "" && !strings.Contains(host, ":") {
-		host += ":443"
+	if host == "" {
+		return ""
 	}
-	return host
+	if _, _, err := net.SplitHostPort(host); err == nil {
+		return host
+	}
+	return net.JoinHostPort(strings.Trim(host, "[]"), "443")
+}
+
+func certHostname(host string) string {
+	h, _, err := net.SplitHostPort(normalizeHost(host))
+	if err != nil {
+		return ""
+	}
+	return strings.Trim(h, "[]")
 }
 
 func (s *CertStore) get(host string) string {
@@ -113,11 +126,34 @@ func (s *CertStore) verify(host string, rawCerts [][]byte) error {
 	if len(rawCerts) == 0 {
 		return errors.New("服务端未返回 TLS 证书")
 	}
-	cert, err := x509.ParseCertificate(rawCerts[0])
-	if err != nil {
-		return fmt.Errorf("解析服务端证书失败: %w", err)
+	certs := make([]*x509.Certificate, 0, len(rawCerts))
+	for _, raw := range rawCerts {
+		cert, err := x509.ParseCertificate(raw)
+		if err != nil {
+			return fmt.Errorf("解析服务端证书失败: %w", err)
+		}
+		certs = append(certs, cert)
 	}
-	sum := sha1.Sum(cert.Raw)
+	leaf := certs[0]
+	now := time.Now()
+	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+		return errors.New("服务端证书已过期或尚未生效")
+	}
+	inter := x509.NewCertPool()
+	for _, cert := range certs[1:] {
+		inter.AddCert(cert)
+	}
+	// 正式 CA 证书按标准链与主机名校验，自签证书才走指纹固定
+	if _, err := leaf.Verify(x509.VerifyOptions{
+		Intermediates: inter,
+		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}); err == nil {
+		if err := leaf.VerifyHostname(certHostname(host)); err != nil {
+			return fmt.Errorf("服务端证书与网关地址不匹配: %w", err)
+		}
+		return nil
+	}
+	sum := sha1.Sum(leaf.Raw)
 	fp := strings.ToUpper(hex.EncodeToString(sum[:]))
 	host = normalizeHost(host)
 
