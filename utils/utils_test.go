@@ -16,7 +16,7 @@ func TestSetCommonHeaderRemLinkUA(t *testing.T) {
 	if !strings.Contains(ua, "remlink-client") || strings.Contains(strings.ToLower(ua), "anyconnect") {
 		t.Fatalf("unexpected UA: %s", ua)
 	}
-	if base.Cfg.AgentName != "remlink-client" {
-		t.Fatalf("unexpected AgentName: %s", base.Cfg.AgentName)
+	if base.Cfg.AgentName() != "remlink-client" {
+		t.Fatalf("unexpected AgentName: %s", base.Cfg.AgentName())
 	}
 }

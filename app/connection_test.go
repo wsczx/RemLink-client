@@ -5,15 +5,13 @@ import (
 	"testing"
 
 	"remlink-client/base"
+	"remlink-client/session"
 )
 
 func TestConnectionManagerHandleEvent(t *testing.T) {
-	c := &ConnectionManager{
-		svc:        Services{Config: base.NewConfig()},
-		win:        &WindowManager{},
-		connecting: true,
-	}
-	tunnel := newSessionRunner()
+	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
+	c.connecting = true
+	tunnel := newSessionRunner(c.sess)
 	c.tunnel = tunnel
 
 	c.handleEvent(tunnel, base.Event{Kind: "status", Status: base.StatusConnecting})
@@ -32,33 +30,52 @@ func TestConnectionManagerHandleEvent(t *testing.T) {
 	}
 
 	c.handleEvent(tunnel, base.Event{Kind: "status", Status: base.StatusDisconnected})
-	if c.status != base.StatusDisconnected || c.lastError != "" || c.tunnel != nil {
+	if c.status != base.StatusDisconnected || c.lastError != "boom" || c.tunnel != nil {
 		t.Fatalf("disconnected: status=%s lastError=%q tunnel=%v", c.status, c.lastError, c.tunnel)
 	}
 }
 
-func TestConnectionManagerIgnoresStaleTunnel(t *testing.T) {
-	c := &ConnectionManager{
-		svc:        Services{Config: base.NewConfig()},
-		win:        &WindowManager{},
-		connecting: true,
+func TestHandleEventOnlyErrorsBecomeNotices(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
+	tunnel := newSessionRunner(c.sess)
+	c.tunnel = tunnel
+
+	for _, e := range []base.Event{
+		{Kind: "status", Status: base.StatusConnecting},
+		{Kind: "status", Status: base.StatusConnected},
+		{Kind: "status", Status: base.StatusReconnecting},
+	} {
+		c.handleEvent(tunnel, e)
 	}
-	active := newSessionRunner()
+	if got := c.svc.Config.Get().Notices; len(got) != 0 {
+		t.Fatalf("状态变化不应写入通知中心: %v", got)
+	}
+
+	c.handleEvent(tunnel, base.Event{Kind: "error", Message: "认证失败"})
+	c.handleEvent(tunnel, base.Event{Kind: "status", Status: base.StatusError})
+	got := c.svc.Config.Get().Notices
+	if len(got) != 1 || got[0].Level != "error" || got[0].Text != "认证失败" {
+		t.Fatalf("最终错误应写入一条通知: %v", got)
+	}
+}
+
+func TestConnectionManagerIgnoresStaleTunnel(t *testing.T) {
+	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
+	c.connecting = true
+	active := newSessionRunner(c.sess)
 	c.tunnel = active
 
-	c.handleEvent(newSessionRunner(), base.Event{Kind: "status", Status: base.StatusConnected})
+	c.handleEvent(newSessionRunner(session.NewSession()), base.Event{Kind: "status", Status: base.StatusConnected})
 	if c.status != base.StatusIdle || c.tunnel != active {
 		t.Fatalf("stale event leaked: status=%s", c.status)
 	}
 }
 
 func TestConnectionManagerDisconnectIsConcurrentSafe(t *testing.T) {
-	c := &ConnectionManager{
-		svc:        Services{Config: base.NewConfig()},
-		win:        &WindowManager{},
-		connecting: true,
-		tunnel:     newSessionRunner(),
-	}
+	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
+	c.connecting = true
+	c.tunnel = newSessionRunner(c.sess)
 	var wg sync.WaitGroup
 	for i := 0; i < 10; i++ {
 		wg.Add(1)
@@ -72,5 +89,20 @@ func TestConnectionManagerDisconnectIsConcurrentSafe(t *testing.T) {
 	wg.Wait()
 	if c.status != base.StatusDisconnected || c.tunnel != nil || c.connecting {
 		t.Fatalf("unexpected state after concurrent disconnect")
+	}
+}
+
+func TestIsConnectedMatchesStatusString(t *testing.T) {
+	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
+	c.status = base.StatusConnected
+	if got := c.getStatus()["status"]; got != base.StatusConnected.String() {
+		t.Fatalf("status string mismatch: %v", got)
+	}
+	if !c.isConnected() {
+		t.Fatal("isConnected should be true when status is connected")
+	}
+	c.status = base.StatusIdle
+	if c.isConnected() {
+		t.Fatal("isConnected should be false when status is idle")
 	}
 }

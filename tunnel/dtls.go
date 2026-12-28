@@ -19,7 +19,7 @@ func dtlsChannel(cSess *session.ConnSession) {
 		dSess         *session.DtlsSession
 		err           error
 		bytesReceived int
-		dead          = time.Duration(cSess.DTLSDpdTime+5) * time.Second
+		dead          = time.Duration(max(cSess.DTLSDpdTime+5, 30)) * time.Second
 	)
 	defer func() {
 		base.Info("dtls channel exit")
@@ -67,7 +67,7 @@ func dtlsChannel(cSess *session.ConnSession) {
 		dtls.WithInsecureSkipVerify(true),
 		dtls.WithExtendedMasterSecret(dtls.DisableExtendedMasterSecret),
 		dtls.WithCipherSuites(cipherSuites...),
-		dtls.WithSessionStore(&SessionStore{dtls.Session{ID: id, Secret: session.Sess.PreMasterSecret}}),
+		dtls.WithSessionStore(&SessionStore{dtls.Session{ID: id, Secret: cSess.Sess.PreMasterSecret()}}),
 	)
 	// https://github.com/pion/dtls/pull/649
 	if err != nil {
@@ -102,12 +102,7 @@ func dtlsChannel(cSess *session.ConnSession) {
 	// Step 21 serverToPayloadIn
 	// 读取服务器返回的数据，调整格式，放入 cSess.PayloadIn，不再用子协程是为了能够退出 dtlsChannel 协程
 	for {
-		// 重置超时限制
-		if cSess.ResetDTLSReadDead.Load() {
-			_ = conn.SetReadDeadline(time.Now().Add(dead))
-			cSess.ResetDTLSReadDead.Store(false)
-		}
-
+		_ = conn.SetReadDeadline(time.Now().Add(dead))
 		pl := getPayloadBuffer()                // 从池子申请一块内存，存放去除头部的数据包到 PayloadIn，在 payloadInToTun 中释放
 		bytesReceived, err = conn.Read(pl.Data) // 服务器没有数据返回时，会阻塞
 		if err != nil {
@@ -148,7 +143,7 @@ func dtlsChannel(cSess *session.ConnSession) {
 		default:
 			putPayloadBuffer(pl)
 		}
-		cSess.Stat.BytesReceived += uint64(bytesReceived)
+		cSess.Stat.BytesReceived.Add(uint64(bytesReceived))
 	}
 }
 
@@ -172,7 +167,6 @@ func payloadOutDTLSToServer(conn *dtls.Conn, dSess *session.DtlsSession, cSess *
 			return
 		}
 
-		// base.Debug("dtls payloadOut to server")
 		if pl.Type == session.PTypeData {
 			// 获取数据长度
 			l := len(pl.Data)
@@ -196,7 +190,7 @@ func payloadOutDTLSToServer(conn *dtls.Conn, dSess *session.DtlsSession, cSess *
 			base.Error("dtls payloadOut to server error:", err)
 			return
 		}
-		cSess.Stat.BytesSent += uint64(bytesSent)
+		cSess.Stat.BytesSent.Add(uint64(bytesSent))
 
 		// 释放由 tunToPayloadOut 申请的内存
 		putPayloadBuffer(pl)

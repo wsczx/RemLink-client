@@ -31,6 +31,7 @@ var (
 	linkNameCache sync.Map
 	resolvMu      sync.Mutex
 	resolvBackup  string
+	resolvActive  bool
 )
 
 func familyFlag(ip net.IP) string {
@@ -132,11 +133,13 @@ func SetRoutes(cSess *session.ConnSession) error {
 	}
 	ifaceIndex := iface.Attrs().Index
 	localInterfaceIndex := localInterface.Attrs().Index
-	gateway := net.ParseIP(base.LocalInterface.Gateway)
+	gateway := net.ParseIP(base.LocalInterface().Gateway)
 
 	// 探测本地 v6 上行（必须先于任何 v6 路由变更，否则 RouteGet 命中隧道）
 	if cSess.VPNAddress6 != "" {
 		probeGateway6()
+	} else {
+		hasLocalGateway6 = false
 	}
 
 	// 服务器直连路由：按地址族走对应的本地上行网关
@@ -197,7 +200,7 @@ func SetRoutes(cSess *session.ConnSession) error {
 		}
 	}
 
-	// ===== IPv6 路由（服务端 -IP6 头，CIDR 格式）=====
+	// IPv6 路由（服务端 -IP6 头，CIDR 格式）
 	if cSess.VPNAddress6 != "" {
 		include6 := cSess.SplitInclude6
 		if len(include6) == 0 && globalMode {
@@ -302,7 +305,7 @@ func ResetRoutes(cSess *session.ConnSession) {
 	if slices.Contains(cSess.SplitInclude, "0.0.0.0/0.0.0.0") {
 		// 重置默认路由优先级
 		zero, _ := netlink.ParseIPNet("0.0.0.0/0")
-		gateway := net.ParseIP(base.LocalInterface.Gateway)
+		gateway := net.ParseIP(base.LocalInterface().Gateway)
 		_ = routeDel(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero})
 		_ = routeAdd(&netlink.Route{LinkIndex: localInterfaceIndex, Dst: zero, Gw: gateway})
 	}
@@ -369,7 +372,7 @@ func DynamicAddIncludeRoutes(ips []string) {
 
 func DynamicAddExcludeRoutes(ips []string) {
 	localInterfaceIndex := localInterface.Attrs().Index
-	gateway := net.ParseIP(base.LocalInterface.Gateway)
+	gateway := net.ParseIP(base.LocalInterface().Gateway)
 
 	for _, ip := range ips {
 		dst, _ := netlink.ParseIPNet(ip + "/32")
@@ -379,24 +382,22 @@ func DynamicAddExcludeRoutes(ips []string) {
 }
 
 func GetLocalInterface() error {
-
-	// just for default route
 	routes, err := netlink.RouteGet(net.ParseIP("8.8.8.8"))
-	if len(routes) > 0 {
-		route := routes[0]
-		localInterface, err = netlink.LinkByIndex(route.LinkIndex)
-		if err != nil {
-			return err
-		}
-		base.LocalInterface.Name = localInterface.Attrs().Name
-		base.LocalInterface.Ip4 = route.Src.String()
-		base.LocalInterface.Gateway = route.Gw.String()
-		base.LocalInterface.Mac = localInterface.Attrs().HardwareAddr.String()
-
-		base.Info("GetLocalInterface:", fmt.Sprintf("%+v", *base.LocalInterface))
-		return nil
+	if err != nil {
+		return err
 	}
-	return err
+	if len(routes) == 0 || routes[0].Gw == nil {
+		return errors.New("未找到本地默认网关")
+	}
+	route := routes[0]
+	localInterface, err = netlink.LinkByIndex(route.LinkIndex)
+	if err != nil {
+		return err
+	}
+	base.SetLocalInterface(localInterface.Attrs().Name, route.Src.String(), localInterface.Attrs().HardwareAddr.String(), route.Gw.String())
+
+	base.Info("GetLocalInterface:", fmt.Sprintf("%+v", base.LocalInterface()))
+	return nil
 }
 
 func delAllRoute(route *netlink.Route) {
@@ -422,13 +423,17 @@ func setDNS(cSess *session.ConnSession) {
 	if len(cSess.DynamicSplitIncludeDomains) > 0 {
 		DynamicAddIncludeRoutes(cSess.DNS)
 	}
-	backup, err := base.HelperReadResolvConf()
-	if err != nil {
-		base.Error("读取 /etc/resolv.conf 失败: ", err)
-		return
-	}
 	resolvMu.Lock()
-	resolvBackup = backup
+	if resolvBackup == "" {
+		backup, err := base.HelperReadResolvConf()
+		if err != nil {
+			resolvMu.Unlock()
+			base.Error("读取 /etc/resolv.conf 失败: ", err)
+			return
+		}
+		resolvBackup = backup
+	}
+	resolvActive = true
 	resolvMu.Unlock()
 
 	var dnsString strings.Builder
@@ -447,6 +452,11 @@ func setDNS(cSess *session.ConnSession) {
 			return
 		default:
 		}
+		resolvMu.Lock()
+		defer resolvMu.Unlock()
+		if !resolvActive {
+			return
+		}
 		if err := base.HelperWriteResolvConf(dnsString.String()); err != nil {
 			base.Error("set DNS failed: ", err)
 		}
@@ -457,6 +467,7 @@ func restoreDNS(cSess *session.ConnSession) {
 	resolvMu.Lock()
 	backup := resolvBackup
 	resolvBackup = ""
+	resolvActive = false
 	resolvMu.Unlock()
 	if backup == "" {
 		return

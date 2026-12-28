@@ -1,18 +1,9 @@
 package session
 
-// WebAuth JSON API 客户端（专属客户端原生认证）
+// WebAuth JSON API 客户端：原生 UI 直接消费 /web-auth/* 状态机，仅 SSO 组需要 WebView
 //
-// 服务端 WebAuth 端点（link_webauth.go）本为 SPA 设计，返回结构化 JSON；
-// 专属客户端直接消费同一套 API：组选择、账号密码、OTP/短信/RADIUS 挑战
-// 全部原生 UI 完成，零 WebView；仅企微/飞书等 SSO 组（status=sso）才需要
-// 打开 WebView 完成扫码
-//
-// 完整链路：
-//   InitAuth 拿 sso-v2-login → 提取 state → WebAuthStart 取组列表 →
-//   WebAuthSelectGroup 得该组认证方式 → WebAuthStep 提交凭据/验证码 →
-//   status=done 后直接以 state 为 <sso-token> 提交 auth-reply
-//   服务端 handleSsoToken 支持原始 state 直查（外部浏览器模式同款路径），
-//   因此原生流程无需经过 complete_url/cookie/localhost 回调
+// 服务端 handleSsoToken 支持原始 state 直查，因此认证完成后直接以 state 作
+// <sso-token> 提交 auth-reply，无需 complete_url / cookie / localhost 回调
 
 import (
 	"bytes"
@@ -26,16 +17,16 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"remlink-client/base"
 )
 
 var (
-	portalClientOnce sync.Once
-	portalClient     *http.Client
-	publicOnce       sync.Once
-	publicClient     *http.Client
+	portalClient atomic.Pointer[http.Client]
+	publicOnce   sync.Once
+	publicClient *http.Client
 )
 
 func portalTLSConfig() *tls.Config {
@@ -43,7 +34,7 @@ func portalTLSConfig() *tls.Config {
 		InsecureSkipVerify: true,
 		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
 			if base.VerifyPeerCert != nil {
-				return base.VerifyPeerCert(Prof.HostWithPort, rawCerts)
+				return base.VerifyPeerCert(prof.HostWithPort, rawCerts)
 			}
 			return nil
 		},
@@ -72,21 +63,24 @@ func PortalPublicClient() *http.Client {
 // 返回带 CookieJar 的共享客户端：WebAuth 认证完成时服务端种下的
 // portal_session / webvpn_grant cookie 自动留存，供门户与 WebVPN 接口复用鉴权
 func PortalClient() *http.Client {
-	portalClientOnce.Do(func() {
-		jar, _ := cookiejar.New(nil)
-		portalClient = &http.Client{
-			Timeout:   30 * time.Second,
-			Jar:       jar,
-			Transport: &http.Transport{TLSClientConfig: portalTLSConfig()},
-		}
-	})
-	return portalClient
+	if c := portalClient.Load(); c != nil {
+		return c
+	}
+	ResetPortalClient()
+	return portalClient.Load()
 }
 
 // 清空门户会话 cookie（新一次连接时调用，避免旧会话残留）
 func ResetPortalClient() {
 	jar, _ := cookiejar.New(nil)
-	PortalClient().Jar = jar
+	next := &http.Client{
+		Timeout:   30 * time.Second,
+		Jar:       jar,
+		Transport: &http.Transport{TLSClientConfig: portalTLSConfig()},
+	}
+	if old := portalClient.Swap(next); old != nil {
+		old.CloseIdleConnections()
+	}
 }
 
 // 从门户会话 jar 读取目标 WebVPN 子域可用的一次性授权
@@ -114,7 +108,6 @@ type WebAuthState struct {
 	ChallengeMsg    string   `json:"challenge_msg"`    // radius：挑战提示
 	SsoType         string   `json:"sso_type"`         // sso：wxwork|feishu|saml
 	RedirectURL     string   `json:"redirect_url"`     // sso：IdP 跳转地址（WebView 打开）
-	CompleteURL     string   `json:"complete_url"`     // done：完成端点（原生流程不使用）
 	RequireIdentify bool     `json:"require_identify"` // select_group：开启组过滤时，需先收集用户名再按权限过滤组
 }
 
@@ -163,7 +156,7 @@ func WebAuthChangePassword(state, newPassword, confirm string) (*WebAuthState, e
 // webAuthDo 执行一次 WebAuth JSON 请求。独立短连接（非聚合认证的裸 TLS 长连），
 // 与 SPA 浏览器调用同构，服务端无需任何改动
 func webAuthDo(method, path, state string, payload map[string]string) (*WebAuthState, error) {
-	u := fmt.Sprintf("%s%s%s?state=%s", Prof.Scheme, Prof.HostWithPort, path, url.QueryEscape(state))
+	u := fmt.Sprintf("%s%s%s?state=%s", prof.Scheme, prof.HostWithPort, path, url.QueryEscape(state))
 
 	var body io.Reader
 	if payload != nil {

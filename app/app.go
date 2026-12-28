@@ -13,6 +13,7 @@ import (
 	"remlink-client/tunnel"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
 // 持有全部实例并转发前端请求
@@ -25,17 +26,17 @@ type ClientService struct {
 
 func New() *ClientService {
 	svc := Services{
-		Config: base.NewConfig(),
-		Portal: NewPortalManager(),
-	}
-	if err := svc.validate(); err != nil {
-		base.Error("依赖装配失败:", err)
+		Config:   base.NewConfig(),
+		Portal:   NewPortalManager(),
+		Notifier: notifications.New(),
 	}
 	win := newWindowManager()
+	sess := session.NewSession()
+	session.SetSess(sess)
 	s := &ClientService{
 		svc:  svc,
 		win:  win,
-		conn: newConnectionManager(svc, win),
+		conn: newConnectionManager(svc, win, sess),
 	}
 	svc.Portal.connected = func() bool {
 		return s.conn.isConnected()
@@ -53,7 +54,7 @@ func New() *ClientService {
 }
 
 func (s *ClientService) Init() error {
-	base.Info("=== RemLink 客户端启动 [build: v0.1.1] ===")
+	base.Info("=== RemLink 客户端启动 [build: v" + base.Version() + "] ===")
 	level := s.svc.Config.Get().LogLevel
 	if level == "" {
 		level = "Info"
@@ -89,7 +90,7 @@ func (s *ClientService) Brand() map[string]any {
 	return map[string]any{
 		"name":    "RemLink",
 		"tagline": "企业级安全远程接入",
-		"version": "0.1.1",
+		"version": base.Version(),
 		"primary": "#409EFF",
 	}
 }
@@ -232,16 +233,15 @@ func (s *ClientService) SubmitAuth(answers map[string]string) error {
 }
 
 func (s *ClientService) Disconnect() error {
-	wasConnected := s.conn.isConnected()
+	if s.conn.isConnected() {
+		if err := s.svc.Portal.Logout(); err != nil {
+			base.Warn("门户注销失败:", err)
+		}
+	}
 	if err := s.conn.disconnect(); err != nil {
 		return err
 	}
-	if wasConnected {
-		portal := s.svc.Portal
-		base.SafeGo(func() {
-			_ = portal.Logout()
-		})
-	}
+	session.ResetPortalClient()
 	base.SafeGo(func() {
 		s.win.handleEvent(base.Event{Kind: "status", Status: base.StatusDisconnected})
 		if app := application.Get(); app != nil {
@@ -256,7 +256,15 @@ func (s *ClientService) CloseWindow()             { s.win.closeWindow(s) }
 func (s *ClientService) OpenPortal() error        { return s.win.openPortal() }
 func (s *ClientService) OpenApp(url string) error { return s.win.openApp(url) }
 
-func (s *ClientService) GetNotices() []base.Notice { return s.svc.Config.Get().Notices }
+func (s *ClientService) GetNotices() []base.Notice {
+	var out []base.Notice
+	for _, n := range s.svc.Config.Get().Notices {
+		if n.Level != "info" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 func (s *ClientService) ClearNotices() error {
 	return s.svc.Config.Update(func(cfg *base.AppConfig) { cfg.Notices = nil })
 }
@@ -331,9 +339,6 @@ func (s *ClientService) ChangePassword(oldPassword, newPassword string) error {
 func (s *ClientService) RevealOTP(password string) (map[string]any, error) {
 	return s.svc.Portal.RevealOTP(password)
 }
-func (s *ClientService) WebVPNMe() (map[string]any, error) {
-	return s.svc.Portal.WebVPNMe()
-}
 func (s *ClientService) ForgotPassword(username, email string) (string, error) {
 	return s.svc.Portal.ForgotPassword(username, email)
 }
@@ -351,8 +356,12 @@ func (s *ClientService) handleSsoToken(token string) {
 	s.conn.mu.Lock()
 	t := s.conn.tunnel
 	s.conn.mu.Unlock()
-	if t != nil {
-		_ = t.SubmitSSOToken(token)
+	if t == nil {
+		base.Warn("SSO 回调时无进行中的连接")
+		return
+	}
+	if err := t.SubmitSSOToken(token); err != nil {
+		base.Warn("SSO 回调未受理:", err)
 	}
 }
 

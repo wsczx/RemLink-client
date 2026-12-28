@@ -54,7 +54,7 @@ func ConfigInterface(cSess *session.ConnSession) error {
 }
 
 func SetRoutes(cSess *session.ConnSession) error {
-	nextHopGateway, _ = netip.ParseAddr(base.LocalInterface.Gateway)
+	nextHopGateway, _ = netip.ParseAddr(base.LocalInterface().Gateway)
 
 	// 全局模式 = v4/v6 均未下发包含路由
 	globalMode := len(cSess.SplitInclude) == 0 && len(cSess.SplitInclude6) == 0
@@ -106,7 +106,7 @@ func SetRoutes(cSess *session.ConnSession) error {
 		}
 	}
 
-	// ===== IPv6 路由（服务端 -IP6 头，CIDR 格式）=====
+	// IPv6 路由（服务端 -IP6 头，CIDR 格式）
 	if cSess.VPNAddress6 != "" {
 		include6 := cSess.SplitInclude6
 		if len(include6) == 0 && globalMode {
@@ -239,10 +239,7 @@ func GetLocalInterface() error {
 	base.Info("GetLocalInterface:", primaryInterface.AdapterName(), primaryInterface.Description(),
 		primaryInterface.FriendlyName(), primaryInterface.Ipv4Metric, primaryInterface.IfType)
 
-	base.LocalInterface.Name = primaryInterface.FriendlyName()
-	base.LocalInterface.Ip4 = primaryInterface.FirstUnicastAddress.Address.IP().String()
-	base.LocalInterface.Gateway = primaryInterface.FirstGatewayAddress.Address.IP().String()
-	base.LocalInterface.Mac = net.HardwareAddr(primaryInterface.PhysicalAddress()).String()
+	base.SetLocalInterface(primaryInterface.FriendlyName(), primaryInterface.FirstUnicastAddress.Address.IP().String(), net.HardwareAddr(primaryInterface.PhysicalAddress()).String(), primaryInterface.FirstGatewayAddress.Address.IP().String())
 
 	localInterface = primaryInterface.LUID
 

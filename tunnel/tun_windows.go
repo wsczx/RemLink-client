@@ -1,5 +1,3 @@
-// Package tun
-// copy from https://git.zx2c4.com/wireguard-go/tree/tun/tun_windows.go?h=0.0.20230223
 package tunnel
 
 import (
@@ -71,6 +69,9 @@ func CreateTUN(ifName string, mtu int) (Device, error) {
 func CreateTUNWithRequestedGUID(ifName string, requestedGUID *windows.GUID, mtu int) (Device, error) {
 	wt, err := wintun.CreateAdapter(ifName, WintunTunnelType, requestedGUID)
 	if err != nil {
+		if !wintunDriverStale(err) {
+			return nil, fmt.Errorf("创建虚拟网卡失败: %w", err)
+		}
 		// 驱动仓库残留 oem inf / 坏适配器时，CreateAdapter 报
 		// "The system cannot find the file specified"，错误码不固定
 		// 清理残留适配器 + oemXX.inf + wintun.sys 后，用 nil GUID 重建

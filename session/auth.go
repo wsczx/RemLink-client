@@ -23,32 +23,44 @@ import (
 )
 
 var (
-	Prof       = &Profile{Initialized: false}
+	prof       = &profile{}
 	Conn       *tls.Conn
 	BufR       *bufio.Reader
 	reqHeaders = make(map[string]string)
 )
 
 // 模板变量字段必须导出，虽然全局，但每次连接都被重置
-type Profile struct {
-	Host        string `json:"host"`
-	Initialized bool
-	AppVersion  string // for report to server in xml
+type profile struct {
+	Host string `json:"host"`
 
 	HostWithPort string
 	Scheme       string
 
 	MacAddress string
 
-	ComputerName    string
 	DeviceType      string
 	PlatformVersion string
-	UniqueId        string
 	UniqueIdGlobal  string
 
 	SsoV2Login string
 	SsoToken   string
 }
+
+// 连接前写入网关地址
+func SetServer(host, hostWithPort string) {
+	prof.Host = host
+	prof.HostWithPort = hostWithPort
+	prof.Scheme = "https://"
+}
+
+func SetSsoToken(token string) { prof.SsoToken = token }
+func DeviceID() string         { return base.DeviceID() }
+func Host() string             { return prof.Host }
+func HostWithPort() string     { return prof.HostWithPort }
+func Scheme() string           { return prof.Scheme }
+func BaseURL() string          { return prof.Scheme + prof.HostWithPort }
+func SsoV2Login() string       { return prof.SsoV2Login }
+func SsoToken() string         { return prof.SsoToken }
 
 const (
 	tplInit = iota
@@ -59,25 +71,19 @@ func InitProfile() {
 	reqHeaders["X-Transcend-Version"] = "1"
 	reqHeaders["X-Aggregate-Auth"] = "1"
 
-	Prof.Scheme = "https://"
+	prof.Scheme = "https://"
+
+	prof.UniqueIdGlobal = base.DeviceID()
 
 	host, _ := sysinfo.Host()
 	info := host.Info()
-	Prof.ComputerName = info.Hostname
-	Prof.UniqueId = info.UniqueID
-	Prof.UniqueIdGlobal = info.UniqueID
-	if Prof.UniqueIdGlobal == "" {
-		Prof.UniqueIdGlobal = info.Hostname
-	}
-
 	os := info.OS
-	Prof.DeviceType = os.Name
+	prof.DeviceType = os.Name
 	if runtime.GOOS == "windows" {
-		Prof.PlatformVersion = os.Build
+		prof.PlatformVersion = os.Build
 	} else {
-		Prof.PlatformVersion = strings.Split(os.Version, " ")[0]
+		prof.PlatformVersion = strings.Split(os.Version, " ")[0]
 	}
-	// log.Printf("%+v %+v", info, os)
 }
 
 // 建立（或重建）与网关的 TLS 连接
@@ -88,7 +94,7 @@ func Dial() error {
 		InsecureSkipVerify: true,
 		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
 			if base.VerifyPeerCert != nil {
-				return base.VerifyPeerCert(Prof.HostWithPort, rawCerts)
+				return base.VerifyPeerCert(prof.HostWithPort, rawCerts)
 			}
 			return nil
 		},
@@ -102,7 +108,7 @@ func Dial() error {
 		}
 	}
 	var err error
-	Conn, err = tls.DialWithDialer(&net.Dialer{Timeout: 6 * time.Second}, "tcp", Prof.HostWithPort, &config)
+	Conn, err = tls.DialWithDialer(&net.Dialer{Timeout: 6 * time.Second}, "tcp", prof.HostWithPort, &config)
 	if err != nil {
 		return err
 	}
@@ -124,42 +130,43 @@ func InitAuth() (*DTD, error) {
 		return nil, err
 	}
 	dtd := new(DTD)
-	Prof.AppVersion = base.Cfg.AgentVersion
-	Prof.MacAddress = base.LocalInterface.Mac
-	if err := postTemplate(tplInit, "/", dtd); err != nil {
+	prof.MacAddress = base.LocalInterface().Mac
+	if err := postTemplate(tplInit, dtd); err != nil {
 		return nil, err
 	}
-	Prof.SsoV2Login = dtd.Auth.SsoV2Login
+	prof.SsoV2Login = dtd.Auth.SsoV2Login
 	return dtd, nil
 }
 
-// 提交 SSO 令牌完成认证，换取 session-token
-func SSOAuth() error {
+// 提交 SSO 令牌完成认证，换取 session-token 与 profile 清单
+func SSOAuth() (ProfileManifest, error) {
 	dtd := new(DTD)
-	err := postTemplate(tplAuthReply, "/", dtd)
+	err := postTemplate(tplAuthReply, dtd)
 	if err != nil {
-		return err
+		return ProfileManifest{}, err
 	}
 	if dtd.Type == "auth-request" {
 		if dtd.Auth.Error.Value != "" {
-			return errors.New(dtd.Auth.Error.Value)
+			return ProfileManifest{}, errors.New(dtd.Auth.Error.Value)
 		}
-		return errors.New(dtd.Auth.Message)
+		return ProfileManifest{}, errors.New(dtd.Auth.Message)
 	}
-	Sess.SessionToken = dtd.SessionToken
+	Sess.SetSessionToken(dtd.SessionToken)
 	base.Debug("SSOAuth 完成，已获取 SessionToken")
-	return nil
+	m := dtd.Config.Profile
+	m.Host = BaseURL()
+	return m, nil
 }
 
 // 渲染模板并发送请求
-func postTemplate(typ int, path string, dtd *DTD) error {
+func postTemplate(typ int, dtd *DTD) error {
 	tplBuffer := new(bytes.Buffer)
 	if typ == tplInit {
 		t, _ := template.New("init").Parse(templateInit)
-		_ = t.Execute(tplBuffer, Prof)
+		_ = t.Execute(tplBuffer, prof)
 	} else {
 		t, _ := template.New("auth_reply").Parse(templateAuthReply)
-		_ = t.Execute(tplBuffer, Prof)
+		_ = t.Execute(tplBuffer, prof)
 	}
 	if base.IsDebug() {
 		post := tplBuffer.String()
@@ -168,7 +175,7 @@ func postTemplate(typ int, path string, dtd *DTD) error {
 		}
 		base.Debug(post)
 	}
-	url := fmt.Sprintf("%s%s%s", Prof.Scheme, Prof.HostWithPort, path)
+	url := fmt.Sprintf("%s%s/", prof.Scheme, prof.HostWithPort)
 	req, _ := http.NewRequest("POST", url, tplBuffer)
 
 	utils.SetCommonHeader(req)
@@ -208,14 +215,12 @@ func postTemplate(typ int, path string, dtd *DTD) error {
 
 var templateInit = `<?xml version="1.0" encoding="UTF-8"?>
 <config-auth client="vpn" type="init" aggregate-auth-version="2">
-    <version who="vpn">{{.AppVersion}}</version>
-    <device-id computer-name="{{.ComputerName}}" device-type="{{.DeviceType}}" platform-version="{{.PlatformVersion}}" unique-id="{{.UniqueId}}" unique-id-global="{{.UniqueIdGlobal}}"></device-id>
+    <device-id device-type="{{.DeviceType}}" platform-version="{{.PlatformVersion}}" unique-id-global="{{.UniqueIdGlobal}}"></device-id>
 </config-auth>`
 
 var templateAuthReply = `<?xml version="1.0" encoding="UTF-8"?>
 <config-auth client="vpn" type="auth-reply" aggregate-auth-version="2">
-    <version who="vpn">{{.AppVersion}}</version>
-    <device-id computer-name="{{.ComputerName}}" device-type="{{.DeviceType}}" platform-version="{{.PlatformVersion}}" unique-id="{{.UniqueId}}" unique-id-global="{{.UniqueIdGlobal}}"></device-id>
+    <device-id device-type="{{.DeviceType}}" platform-version="{{.PlatformVersion}}" unique-id-global="{{.UniqueIdGlobal}}"></device-id>
     <mac-address-list>
         <mac-address public-interface="true">{{.MacAddress}}</mac-address>
     </mac-address-list>

@@ -11,9 +11,8 @@ import (
 )
 
 func TestAuthReplyOnlyCarriesSsoToken(t *testing.T) {
-	p := &Profile{
-		AppVersion:   "4.10.07062",
-		ComputerName: "PC-01", DeviceType: "Windows", PlatformVersion: "10", UniqueId: "abc",
+	p := &profile{
+		DeviceType: "Windows", PlatformVersion: "10",
 		UniqueIdGlobal: "guid-abc", SsoToken: "state-xyz",
 	}
 	tpl, err := template.New("auth_reply").Parse(templateAuthReply)
@@ -38,10 +37,9 @@ func TestAuthReplyOnlyCarriesSsoToken(t *testing.T) {
 }
 
 func TestInitTemplateHasUniqueIDGlobal(t *testing.T) {
-	p := &Profile{
-		AppVersion:   "4.10.07062",
-		ComputerName: "PC-01", DeviceType: "Windows", PlatformVersion: "10",
-		UniqueId: "abc", UniqueIdGlobal: "guid-abc",
+	p := &profile{
+		DeviceType: "Windows", PlatformVersion: "10",
+		UniqueIdGlobal: "guid-abc",
 	}
 	tpl, err := template.New("init").Parse(templateInit)
 	if err != nil {
@@ -53,6 +51,17 @@ func TestInitTemplateHasUniqueIDGlobal(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), `unique-id-global="guid-abc"`) {
 		t.Fatalf("missing unique-id-global in init: %s", buf.String())
+	}
+}
+
+func TestProfileOwner(t *testing.T) {
+	old := *prof
+	defer func() { *prof = old }()
+	SetServer("vpn.example.com", "vpn.example.com:443")
+	SetSsoToken("state-xyz")
+	if Host() != "vpn.example.com" || HostWithPort() != "vpn.example.com:443" ||
+		Scheme() != "https://" || BaseURL() != "https://vpn.example.com:443" || SsoToken() != "state-xyz" {
+		t.Fatalf("会话地址写入不一致: %+v", *prof)
 	}
 }
 
@@ -76,9 +85,9 @@ func TestPortalClientReusesWebAuthCookie(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldScheme, oldHost := Prof.Scheme, Prof.HostWithPort
-	Prof.Scheme, Prof.HostWithPort = "http://", strings.TrimPrefix(srv.URL, "http://")
-	defer func() { Prof.Scheme, Prof.HostWithPort = oldScheme, oldHost }()
+	oldScheme, oldHost := prof.Scheme, prof.HostWithPort
+	prof.Scheme, prof.HostWithPort = "http://", strings.TrimPrefix(srv.URL, "http://")
+	defer func() { prof.Scheme, prof.HostWithPort = oldScheme, oldHost }()
 	ResetPortalClient()
 
 	st, err := WebAuthStep("state-1", map[string]string{"username": "alice"})

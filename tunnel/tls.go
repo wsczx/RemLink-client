@@ -2,8 +2,10 @@ package tunnel
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/tls"
 	"encoding/binary"
+	"io"
 	"net/http"
 	"time"
 
@@ -19,48 +21,41 @@ func tlsChannel(conn *tls.Conn, bufR *bufio.Reader, cSess *session.ConnSession, 
 		_ = conn.Close()
 		cSess.Close()
 	}()
-	var (
-		err           error
-		bytesReceived int
-		dataLen       uint16
-		dead          = time.Duration(cSess.TLSDpdTime+5) * time.Second
-	)
+	dead := time.Duration(max(cSess.TLSDpdTime+5, 30)) * time.Second
 
 	go payloadOutTLSToServer(conn, cSess)
 
 	// Step 21 serverToPayloadIn
-	// 读取服务器返回的数据，调整格式，放入 cSess.PayloadIn
+	// TLS 是字节流，按 CSTP 头逐帧重组，不把单次 Read 当作一帧
+	var hdr [8]byte
 	for {
-		// 重置超时限制
-		if cSess.ResetTLSReadDead.Load() {
-			_ = conn.SetReadDeadline(time.Now().Add(dead))
-			cSess.ResetTLSReadDead.Store(false)
-		}
-
-		pl := getPayloadBuffer()                // 从池子申请一块内存，存放去除头部的数据包到 PayloadIn，在 payloadInToTun 中释放
-		bytesReceived, err = bufR.Read(pl.Data) // 服务器没有数据返回时，会阻塞
-		if err != nil {
+		_ = conn.SetReadDeadline(time.Now().Add(dead))
+		if _, err := io.ReadFull(bufR, hdr[:]); err != nil {
 			base.Error("tls server to payloadIn error:", err)
 			return
 		}
-
-		if bytesReceived < 8 {
-			putPayloadBuffer(pl)
-			base.Warn("tls short frame:", bytesReceived)
-			continue
+		if !bytes.Equal(hdr[:4], session.Header[:4]) || hdr[7] != 0 {
+			base.Error("tls invalid frame header")
+			return
 		}
-		// https://datatracker.ietf.org/doc/html/draft-mavrogiannopoulos-openconnect-03#section-2.2
-		switch pl.Data[6] {
-		case session.PTypeData:
-			dataLen = binary.BigEndian.Uint16(pl.Data[4:6])
-			if int(dataLen)+8 > bytesReceived {
-				putPayloadBuffer(pl)
-				base.Warn("tls invalid frame length:", dataLen, " received:", bytesReceived)
-				continue
-			}
-			copy(pl.Data, pl.Data[8:8+dataLen])
-			pl.Data = pl.Data[:dataLen]
+		dataLen := binary.BigEndian.Uint16(hdr[4:6])
 
+		pl := getPayloadBuffer()
+		if int(dataLen) > cap(pl.Data) {
+			putPayloadBuffer(pl)
+			pl = &session.Payload{Type: session.PTypeData, Data: make([]byte, dataLen)}
+		}
+		if _, err := io.ReadFull(bufR, pl.Data[:dataLen]); err != nil {
+			putPayloadBuffer(pl)
+			base.Error("tls read frame body error:", err)
+			return
+		}
+		cSess.Stat.BytesReceived.Add(uint64(dataLen) + 8)
+
+		// https://datatracker.ietf.org/doc/html/draft-mavrogiannopoulos-openconnect-03#section-2.2
+		switch hdr[6] {
+		case session.PTypeData:
+			pl.Data = pl.Data[:dataLen]
 			select {
 			case cSess.PayloadIn <- pl:
 			case <-cSess.CloseChan:
@@ -81,12 +76,12 @@ func tlsChannel(conn *tls.Conn, bufR *bufio.Reader, cSess *session.ConnSession, 
 		case session.PTypeDisconnect:
 			putPayloadBuffer(pl)
 			base.Warn("tls receive DISCONNECT, server closed the session")
-			session.Sess.ServerClose = true
+			cSess.Sess.MarkServerClose()
 			return // defer 里 cSess.Close() 会触发 CloseChan，上层据 ServerClose 判定不盲目重连
 		case session.PTypeReconfigure:
 			putPayloadBuffer(pl)
 			base.Info("tls receive RECONFIGURE, reconnecting with existing token")
-			session.Sess.Reconfigure = true
+			cSess.Sess.MarkReconfigure()
 			return
 		case session.PTypeKeepalive:
 			base.Debug("tls receive KEEPALIVE")
@@ -94,7 +89,6 @@ func tlsChannel(conn *tls.Conn, bufR *bufio.Reader, cSess *session.ConnSession, 
 		default:
 			putPayloadBuffer(pl)
 		}
-		cSess.Stat.BytesReceived += uint64(bytesReceived)
 	}
 }
 
@@ -118,7 +112,6 @@ func payloadOutTLSToServer(conn *tls.Conn, cSess *session.ConnSession) {
 			return
 		}
 
-		// base.Debug("tls payloadOut to server", "Type", pl.Type)
 		if pl.Type == session.PTypeData {
 			// 获取数据长度
 			l := len(pl.Data)
@@ -144,7 +137,7 @@ func payloadOutTLSToServer(conn *tls.Conn, cSess *session.ConnSession) {
 			base.Error("tls payloadOut to server error:", err)
 			return
 		}
-		cSess.Stat.BytesSent += uint64(bytesSent)
+		cSess.Stat.BytesSent.Add(uint64(bytesSent))
 
 		// 释放由 tunToPayloadOut 申请的内存
 		putPayloadBuffer(pl)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"remlink-client/base"
 	"remlink-client/session"
@@ -29,11 +31,11 @@ func (p *PortalManager) ready() bool {
 	if p.connected != nil && !p.connected() {
 		return false
 	}
-	return session.Prof.HostWithPort != "" && session.Prof.Scheme != ""
+	return session.HostWithPort() != "" && session.Scheme() != ""
 }
 
 func (p *PortalManager) base() string {
-	return session.Prof.Scheme + session.Prof.HostWithPort
+	return session.BaseURL()
 }
 
 // 供登录前接口使用：优先当前连接，其次最近连接过的服务端
@@ -54,7 +56,7 @@ func (p *PortalManager) publicBase() (string, error) {
 
 func (p *PortalManager) get(path string, out any) error {
 	if !p.ready() {
-		return nil
+		return errNotConnected
 	}
 	resp, err := session.PortalClient().Get(p.base() + path)
 	if err != nil {
@@ -98,6 +100,9 @@ func decodePortal(path string, resp *http.Response, out any) error {
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
 		return errors.New("登录状态已失效，请重新连接")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("门户 %s 返回 HTTP %d", path, resp.StatusCode)
 	}
 	var env struct {
 		Code int             `json:"code"`
@@ -212,7 +217,10 @@ func (p *PortalManager) DownloadCert(groupName, password string) ([]byte, string
 	if !p.ready() {
 		return nil, "", errNotConnected
 	}
-	b, _ := json.Marshal(map[string]string{"groupname": groupName, "password": password})
+	b, err := json.Marshal(map[string]string{"groupname": groupName, "password": password})
+	if err != nil {
+		return nil, "", err
+	}
 	u := p.base() + "/portal/api/certs/download"
 	req, err := http.NewRequest(http.MethodPost, u, bytes.NewReader(b))
 	if err != nil {
@@ -233,9 +241,15 @@ func (p *PortalManager) DownloadCert(groupName, password string) ([]byte, string
 			Code int    `json:"code"`
 			Msg  string `json:"msg"`
 		}
-		if json.Unmarshal(data, &env) == nil && env.Code != 0 {
-			return nil, "", errors.New(env.Msg)
+		if json.Unmarshal(data, &env) == nil {
+			if env.Code != 0 {
+				return nil, "", errors.New(env.Msg)
+			}
+			return nil, "", fmt.Errorf("证书下载返回 JSON 而非证书文件（HTTP %d）", resp.StatusCode)
 		}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, "", fmt.Errorf("证书下载失败: HTTP %d", resp.StatusCode)
 	}
 	name := "remlink-client"
 	if cd := resp.Header.Get("Content-Disposition"); cd != "" {
@@ -264,16 +278,23 @@ func (p *PortalManager) RevealOTP(password string) (map[string]any, error) {
 	return out, err
 }
 
-// 清理门户会话（断开时调用）
+// 清理门户会话（断开时调用），断开操作不能等门户客户端的 30s 超时
 func (p *PortalManager) Logout() error {
-	return p.post("/portal/api/logout", nil, nil)
-}
-
-// 返回 WebVPN 用户身份
-func (p *PortalManager) WebVPNMe() (map[string]any, error) {
-	var out map[string]any
-	err := p.get("/webvpn/me", &out)
-	return out, err
+	if !p.ready() {
+		return errNotConnected
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base()+"/portal/api/logout", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := session.PortalClient().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return decodePortal("/portal/api/logout", resp, nil)
 }
 
 // 登录前接口（忘记密码/重置密码/强制改密）使用无会话 cookie 的独立客户端

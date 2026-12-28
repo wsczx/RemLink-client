@@ -21,7 +21,8 @@ type authError struct {
 }
 
 type config struct {
-	Opaque opaque `xml:"opaque"`
+	Opaque  opaque          `xml:"opaque"`
+	Profile ProfileManifest `xml:"vpn-profile-manifest>vpn>file"`
 }
 
 type opaque struct {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"regexp"
 	"runtime"
 	"strings"
@@ -25,10 +24,7 @@ func HasSuffixIn(arr []string, str string) bool {
 }
 
 func SetCommonHeader(req *http.Request) {
-	if base.Cfg.AgentName == "" {
-		base.Cfg.AgentName = "remlink-client"
-	}
-	req.Header.Set("User-Agent", fmt.Sprintf("%s %s %s", base.Cfg.AgentName, FirstUpper(runtime.GOOS+"_"+runtime.GOARCH), base.Cfg.AgentVersion))
+	req.Header.Set("User-Agent", fmt.Sprintf("%s %s %s", base.Cfg.AgentName(), FirstUpper(runtime.GOOS+"_"+runtime.GOARCH), base.Cfg.AgentVersion()))
 	req.Header.Set("Content-Type", "application/xml")
 }
 
@@ -71,19 +67,6 @@ func Min(first int, rest ...int) int {
 		}
 	}
 	return minValue
-}
-
-func CopyFile(dstName, srcName string) (err error) {
-	input, err := os.ReadFile(srcName)
-	if err != nil {
-		return err
-	}
-
-	err = os.WriteFile(dstName, input, 0644)
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 func FirstUpper(s string) string {

@@ -74,14 +74,6 @@ func tunToPayloadOut(dev Device, cSess *session.ConnSession) {
 		// 更新数据长度
 		pl.Data = (pl.Data)[offset : offset+n]
 
-		// base.Debug("tunToPayloadOut")
-		// if base.Cfg.LogLevel == "Debug" {
-		//     src, srcPort, dst, dstPort := utils.ResolvePacket(pl.Data)
-		//     if dst == "8.8.8.8" {
-		//         base.Debug("client from", src, srcPort, "request target", dst, dstPort)
-		//     }
-		// }
-
 		dSess := cSess.DSess
 		if cSess.DtlsConnected.Load() {
 			select {
@@ -104,7 +96,7 @@ func payloadInToTun(dev Device, cSess *session.ConnSession) {
 	// tun 设备写错误或者cSess.CloseChan
 	defer func() {
 		base.Info("payloadIn to tun exit")
-		if !cSess.Sess.ActiveClose {
+		if !cSess.Sess.ActiveClose() {
 			ResetRoutes(cSess) // 如果 tun 没有创建成功，也不会调用 SetRoutes
 		}
 		// 可能由写错误触发，和 tunToPayloadOut 一起，只要有一处确保退出 cSess 即可，否则 tls 不会退出
@@ -134,13 +126,6 @@ func payloadInToTun(dev Device, cSess *session.ConnSession) {
 				go dynamicSplitRoutes(pkt, cSess)
 			}
 		}
-		// base.Debug("payloadInToTun")
-		// if base.Cfg.LogLevel == "Debug" {
-		//     src, srcPort, dst, dstPort := utils.ResolvePacket(pl.Data)
-		//     if src == "8.8.8.8" {
-		//         base.Debug("target from", src, srcPort, "response to client", dst, dstPort)
-		//     }
-		// }
 
 		if offset > 0 {
 			expand := make([]byte, offset+len(pl.Data))
@@ -170,17 +155,13 @@ func dynamicSplitRoutes(data []byte, cSess *session.ConnSession) {
 		}
 
 		query := string(dns.Questions[0].Name)
-		// base.Debug("Query:", query)
 
 		if utils.HasSuffixIn(cSess.DynamicSplitIncludeDomains, query) {
 			// 分析流量后才知道请求的域名，即使已经设置路由，仍然需要分析流量，不可避免的 overhead
 			if _, ok := cSess.DynamicSplitIncludeResolved.Load(query); !ok && dns.ANCount > 0 {
 				var answers []string
 				for _, v := range dns.Answers {
-					// log.Printf("DNS Answer: %+v", v)
 					if v.Type == layers.DNSTypeA {
-						// fmt.Println("Name:", string(v.Name)) // cname, canonical name
-						// base.Debug("Address:", v.IP.String())
 						answers = append(answers, v.IP.String())
 					}
 				}
@@ -193,10 +174,7 @@ func dynamicSplitRoutes(data []byte, cSess *session.ConnSession) {
 			if _, ok := cSess.DynamicSplitExcludeResolved.Load(query); !ok && dns.ANCount > 0 {
 				var answers []string
 				for _, v := range dns.Answers {
-					// log.Printf("DNS Answer: %+v", v)
 					if v.Type == layers.DNSTypeA {
-						// fmt.Println("Name:", string(v.Name)) // cname, canonical name
-						// base.Debug("Address:", v.IP.String())
 						answers = append(answers, v.IP.String())
 					}
 				}

@@ -35,7 +35,7 @@ func probeTCP(addr string) (bool, int) {
 
 func (r *SessionRunner) RunDiagnostics(lastServer string) (map[string]any, error) {
 	res := map[string]any{}
-	cSess := session.Sess.CSess
+	cSess := r.sess.CSess()
 	if cSess == nil {
 		res["tunnel"] = false
 		local := localInfo()
@@ -55,7 +55,7 @@ func (r *SessionRunner) RunDiagnostics(lastServer string) (map[string]any, error
 	}
 
 	res["tunnel"] = true
-	addr, ok := dialAddr(session.Prof.HostWithPort)
+	addr, ok := dialAddr(session.HostWithPort())
 	if !ok {
 		addr, ok = dialAddr(cSess.ServerAddress)
 	}

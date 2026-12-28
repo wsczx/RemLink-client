@@ -1,6 +1,4 @@
-// 类型化模型：对齐 Go 侧 remlink-client/types 的导出结构。
-// （本机因 cgo 墙无法跑 wails generate bindings，此处手写为生成器同款形态；
-//  FQN 调用与 NewService 自动暴露完全兼容。）
+// 类型化模型：对齐 Go 侧 base/types.go
 
 export type ConnStatus =
   | "idle"
@@ -73,7 +71,7 @@ export interface Notice {
 
 // 原生认证表单（引擎消费服务端 WebAuth JSON API 后下发）。
 export interface WebAuthForm {
-  status: string; // select_group | credentials | otp | sms_phone | sms | radius | change_pwd
+  status: string; // identify | select_group | credentials | otp | sms_phone | sms | radius | change_pwd
   groups?: string[];
   hint?: string;
   error?: string;
@@ -85,7 +83,7 @@ export interface WebAuthForm {
 
 // 引擎 → UI 事件（对齐 types.Event）。
 export interface AppEvent {
-  kind: string; // status | webauth | tunnel | stats | log | error | sso-login | notice
+  kind: string; // status | webauth | tunnel | stats | log | error | sso-login | notice | servers
   status?: ConnStatus;
   webauth?: WebAuthForm;
   tunnel?: TunnelInfo;

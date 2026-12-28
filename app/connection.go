@@ -16,8 +16,9 @@ import (
 
 // 持有连接状态机与连接运行态
 type ConnectionManager struct {
-	svc Services
-	win *WindowManager
+	svc  Services
+	win  *WindowManager
+	sess *session.Session
 
 	mu          sync.Mutex
 	connecting  bool
@@ -28,8 +29,8 @@ type ConnectionManager struct {
 	lastError   string
 }
 
-func newConnectionManager(svc Services, win *WindowManager) *ConnectionManager {
-	return &ConnectionManager{svc: svc, win: win}
+func newConnectionManager(svc Services, win *WindowManager, sess *session.Session) *ConnectionManager {
+	return &ConnectionManager{svc: svc, win: win, sess: sess}
 }
 
 func normalizeServer(raw string) (string, error) {
@@ -57,19 +58,16 @@ func (c *ConnectionManager) connectWithForm(raw string, forceForm bool) (string,
 	if err != nil {
 		return "", err
 	}
-	host := strings.TrimPrefix(baseURL, "https://")
-
 	found := false
 	if err := c.svc.Config.Update(func(cfg *base.AppConfig) {
 		for i := range cfg.Servers {
 			if cfg.Servers[i].Host == baseURL {
-				cfg.Servers[i].Name = host
 				found = true
 				break
 			}
 		}
 		if !found {
-			cfg.Servers = append(cfg.Servers, base.ServerEntry{Name: host, Host: baseURL})
+			cfg.Servers = append(cfg.Servers, base.ServerEntry{Host: baseURL})
 		}
 		cfg.LastServer = baseURL
 	}); err != nil {
@@ -91,12 +89,13 @@ func (c *ConnectionManager) connectWithForm(raw string, forceForm bool) (string,
 			c.connecting = false
 			c.mu.Unlock()
 		}()
-		t := newSessionRunner()
+		t := newSessionRunner(c.sess)
 		cfg := c.svc.Config.Get()
 		t.SetDTLS(cfg.Transport != "tcp")
 		t.SetRememberLogin(cfg.RememberLogin)
 		t.SetForceForm(forceForm)
 		t.SetRememberCheck(func() bool { return c.svc.Config.Get().RememberLogin })
+		t.SetProfileSync(c.syncProfile)
 		c.mu.Lock()
 		if !c.connecting {
 			c.mu.Unlock()
@@ -123,6 +122,7 @@ func (c *ConnectionManager) disconnect() error {
 	c.tunnel = nil
 	c.connecting = false
 	c.status = base.StatusDisconnected
+	c.lastTunnel = nil
 	c.connectedAt = time.Time{}
 	c.lastError = ""
 	c.mu.Unlock()
@@ -160,7 +160,7 @@ func (c *ConnectionManager) getStatus() map[string]any {
 	}
 	if c.status == base.StatusConnected {
 		group := ""
-		if cs := session.Sess.CSess; cs != nil {
+		if cs := c.sess.CSess(); cs != nil {
 			group = cs.GroupName
 		}
 		m["group"] = group
@@ -185,7 +185,7 @@ func (c *ConnectionManager) getStats() *base.TunnelStats {
 }
 
 func (c *ConnectionManager) getPolicy() *base.PolicyInfo {
-	cSess := session.Sess.CSess
+	cSess := c.sess.CSess()
 	if cSess == nil {
 		return nil
 	}
@@ -217,13 +217,13 @@ func (c *ConnectionManager) runDiagnostics() (map[string]any, error) {
 	c.mu.Unlock()
 	last := c.svc.Config.Get().LastServer
 	if t == nil {
-		return (&SessionRunner{}).RunDiagnostics(last)
+		return (&SessionRunner{sess: c.sess}).RunDiagnostics(last)
 	}
 	return t.RunDiagnostics(last)
 }
 
 func (c *ConnectionManager) addNotice(level, text string) {
-	if strings.TrimSpace(text) == "" {
+	if level == "info" || strings.TrimSpace(text) == "" {
 		return
 	}
 	n := base.Notice{Level: level, Text: text, Time: time.Now().Unix()}
@@ -258,29 +258,15 @@ func (c *ConnectionManager) handleEvent(t *SessionRunner, e base.Event) bool {
 		if e.Status == base.StatusDisconnected || e.Status == base.StatusError {
 			c.connectedAt = time.Time{}
 		}
-		if e.Status == base.StatusDisconnected {
-			c.lastError = ""
-		}
 		if e.Status == base.StatusConnected || e.Status == base.StatusError || e.Status == base.StatusDisconnected {
 			c.connecting = false
 		}
-		if e.Status != prev {
-			switch e.Status {
-			case base.StatusConnected:
-				notices = append(notices, base.Notice{Level: "info", Text: "隧道已建立，连接成功"})
-			case base.StatusReconnecting:
-				notices = append(notices, base.Notice{Level: "warn", Text: "连接中断，正在自动重连"})
-			case base.StatusDisconnected:
-				if prev != base.StatusIdle {
-					notices = append(notices, base.Notice{Level: "info", Text: "连接已断开"})
-				}
-			case base.StatusError:
-				msg := c.lastError
-				if msg == "" {
-					msg = "连接失败"
-				}
-				notices = append(notices, base.Notice{Level: "error", Text: msg})
+		if e.Status != prev && e.Status == base.StatusError {
+			msg := c.lastError
+			if msg == "" {
+				msg = "连接失败"
 			}
+			notices = append(notices, base.Notice{Level: "error", Text: msg})
 		}
 	case "tunnel":
 		if e.Tunnel != nil {

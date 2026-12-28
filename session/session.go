@@ -15,25 +15,105 @@ import (
 	"remlink-client/utils"
 )
 
-var (
-	Sess = &Session{}
-)
+var Sess = NewSession()
 
+// 持有本次连接的会话事实，字段只能由自身方法写入
 type Session struct {
-	SessionToken    string
-	PreMasterSecret []byte
+	mu              sync.RWMutex
+	sessionToken    string
+	preMasterSecret []byte
+	activeClose     bool
+	serverClose     bool // 服务端经 CSTP 0x05 主动断开
+	reconfigure     bool // 服务端经 CSTP 0x0A 通知重连取新配置
+	cSess           *ConnSession
+}
 
-	ActiveClose bool
-	ServerClose bool          // 服务端经 CSTP 0x05 主动断开（会话已被服务端回收，勿盲目自动重连）
-	Reconfigure bool          // 服务端经 CSTP 0x0A 通知重连取新配置（会话保留，token 仍有效）
-	CloseChan   chan struct{} // 用于通知所有 UI，ConnSession 已关闭
-	CSess       *ConnSession
+func NewSession() *Session { return &Session{} }
+
+// 组合根装配时注入，隧道协程通过 cSess.Sess 拿同一实例
+func SetSess(s *Session) {
+	if s != nil {
+		Sess = s
+	}
+}
+
+func (s *Session) SessionToken() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.sessionToken
+}
+
+func (s *Session) SetSessionToken(token string) {
+	s.mu.Lock()
+	s.sessionToken = token
+	s.mu.Unlock()
+}
+
+func (s *Session) PreMasterSecret() []byte {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]byte(nil), s.preMasterSecret...)
+}
+
+func (s *Session) SetPreMasterSecret(secret []byte) {
+	s.mu.Lock()
+	s.preMasterSecret = secret
+	s.mu.Unlock()
+}
+
+func (s *Session) ActiveClose() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.activeClose
+}
+
+func (s *Session) ServerClose() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.serverClose
+}
+
+func (s *Session) Reconfigure() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.reconfigure
+}
+
+func (s *Session) MarkActiveClose() {
+	s.mu.Lock()
+	s.activeClose = true
+	s.mu.Unlock()
+}
+
+func (s *Session) MarkServerClose() {
+	s.mu.Lock()
+	s.serverClose = true
+	s.mu.Unlock()
+}
+
+func (s *Session) MarkReconfigure() {
+	s.mu.Lock()
+	s.reconfigure = true
+	s.mu.Unlock()
+}
+
+func (s *Session) CSess() *ConnSession {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cSess
+}
+
+func (s *Session) clearConnSession(cSess *ConnSession) {
+	s.mu.Lock()
+	if s.cSess == cSess {
+		s.cSess = nil
+	}
+	s.mu.Unlock()
 }
 
 type stat struct {
-	// be sure to use the double type when parsing
-	BytesSent     uint64 `json:"bytesSent"`
-	BytesReceived uint64 `json:"bytesReceived"`
+	BytesSent     atomic.Uint64 `json:"bytesSent"`
+	BytesReceived atomic.Uint64 `json:"bytesReceived"`
 }
 
 // used for both TLS and DTLS
@@ -93,41 +173,27 @@ type ConnSession struct {
 	DtlsConnected *atomic.Bool
 	DtlsSetupChan chan struct{} `json:"-"`
 	DSess         *DtlsSession  `json:"-"`
-
-	ResetTLSReadDead  *atomic.Bool `json:"-"`
-	ResetDTLSReadDead *atomic.Bool `json:"-"`
 }
 
 type DtlsSession struct {
 	closeOnce sync.Once
 	CloseChan chan struct{}
+	CSess     *ConnSession `json:"-"`
 }
 
 func (sess *Session) NewConnSession(header *http.Header) *ConnSession {
 	cSess := &ConnSession{
-		Sess:              sess,
-		LocalAddress:      base.LocalInterface.Ip4,
-		Stat:              &stat{0, 0},
-		closeOnce:         sync.Once{},
-		CloseChan:         make(chan struct{}),
-		DtlsSetupChan:     make(chan struct{}),
-		PayloadIn:         make(chan *Payload, 64),
-		PayloadOutTLS:     make(chan *Payload, 64),
-		PayloadOutDTLS:    make(chan *Payload, 64),
-		DtlsConnected:     atomic.NewBool(false),
-		ResetTLSReadDead:  atomic.NewBool(true),
-		ResetDTLSReadDead: atomic.NewBool(true),
-		DSess: &DtlsSession{
-			closeOnce: sync.Once{},
-			CloseChan: make(chan struct{}),
-		},
+		Sess:           sess,
+		LocalAddress:   base.LocalInterface().Ip4,
+		Stat:           &stat{},
+		CloseChan:      make(chan struct{}),
+		DtlsSetupChan:  make(chan struct{}),
+		PayloadIn:      make(chan *Payload, 64),
+		PayloadOutTLS:  make(chan *Payload, 64),
+		PayloadOutDTLS: make(chan *Payload, 64),
+		DtlsConnected:  atomic.NewBool(false),
 	}
-	sess.CSess = cSess
-
-	sess.ActiveClose = false
-	sess.ServerClose = false
-	sess.Reconfigure = false
-	sess.CloseChan = make(chan struct{})
+	cSess.DSess = &DtlsSession{CloseChan: make(chan struct{}), CSess: cSess}
 
 	cSess.VPNAddress = header.Get("X-CSTP-Address")
 	cSess.VPNMask = header.Get("X-CSTP-Netmask")
@@ -157,8 +223,6 @@ func (sess *Session) NewConnSession(header *http.Header) *ConnSession {
 	cSess.DNS6 = header.Values("X-CSTP-DNS-IP6")
 	cSess.SplitInclude6 = header.Values("X-CSTP-Split-Include-IP6")
 	cSess.SplitExclude6 = header.Values("X-CSTP-Split-Exclude-IP6")
-	// debug with https://ip.900cha.com/
-	// cSess.SplitExclude = append(cSess.SplitExclude, "47.243.165.103/255.255.255.255")
 
 	cSess.TLSDpdTime, _ = strconv.Atoi(header.Get("X-CSTP-DPD"))
 	cSess.TLSKeepaliveTime, _ = strconv.Atoi(header.Get("X-CSTP-Keepalive"))
@@ -171,7 +235,7 @@ func (sess *Session) NewConnSession(header *http.Header) *ConnSession {
 	cSess.DTLSPort = header.Get("X-DTLS-Port")
 	cSess.DTLSDpdTime, _ = strconv.Atoi(header.Get("X-DTLS-DPD"))
 	cSess.DTLSKeepaliveTime, _ = strconv.Atoi(header.Get("X-DTLS-Keepalive"))
-	if base.Cfg.NoDTLS {
+	if base.Cfg.NoDTLS() {
 		cSess.DTLSCipherSuite = "Unknown"
 	} else {
 		cSess.DTLSCipherSuite = header.Get("X-DTLS12-CipherSuite") // 连接前后格式不同
@@ -194,6 +258,12 @@ func (sess *Session) NewConnSession(header *http.Header) *ConnSession {
 		}
 	}
 
+	sess.mu.Lock()
+	sess.cSess = cSess
+	sess.activeClose = false
+	sess.serverClose = false
+	sess.reconfigure = false
+	sess.mu.Unlock()
 	return cSess
 }
 
@@ -228,7 +298,6 @@ func (cSess *ConnSession) DPDTimer() {
 		for {
 			select {
 			case <-ticker.C:
-				// base.Debug("dead peer detection")
 				select {
 				case cSess.PayloadOutTLS <- &tlsDpd:
 				default:
@@ -247,45 +316,19 @@ func (cSess *ConnSession) DPDTimer() {
 	}()
 }
 
-func (cSess *ConnSession) ReadDeadTimer() {
-	go func() {
-		defer func() {
-			base.Info("read dead timer exit")
-		}()
-		// 避免每次 for 循环都重置读超时的时间
-		// 这里是绝对时间，至于链接本身，服务器没有数据时 conn.Read 会阻塞，有数据时会不断判断
-		ticker := time.NewTicker(4 * time.Second)
-		for range ticker.C {
-			select {
-			case <-cSess.CloseChan:
-				ticker.Stop()
-				return
-			default:
-				cSess.ResetTLSReadDead.Store(true)
-				cSess.ResetDTLSReadDead.Store(true)
-			}
-		}
-	}()
-}
-
 func (cSess *ConnSession) Close() {
 	cSess.closeOnce.Do(func() {
 		if cSess.DtlsConnected.Load() {
 			cSess.DSess.Close()
 		}
 		close(cSess.CloseChan)
-		Sess.CSess = nil
-
-		close(Sess.CloseChan)
+		cSess.Sess.clearConnSession(cSess)
 	})
 }
 
 func (dSess *DtlsSession) Close() {
 	dSess.closeOnce.Do(func() {
 		close(dSess.CloseChan)
-		if Sess.CSess != nil {
-			Sess.CSess.DtlsConnected.Store(false)
-			Sess.CSess.DTLSCipherSuite = ""
-		}
+		dSess.CSess.DtlsConnected.Store(false)
 	})
 }

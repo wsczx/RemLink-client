@@ -15,7 +15,7 @@ const pfAnchor = "remlink_killswitch"
 // 启用断网保护：pf anchor 放行回环、隧道接口与到服务端的流量，阻断其余明文出站
 func EnableKillSwitch(server string, port int) error {
 	tunName := ""
-	if cSess := session.Sess.CSess; cSess != nil {
+	if cSess := session.Sess.CSess(); cSess != nil {
 		tunName = cSess.TunName
 	}
 	if tunName == "" {

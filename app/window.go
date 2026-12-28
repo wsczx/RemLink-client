@@ -73,11 +73,7 @@ func (w *WindowManager) ui(fn func()) {
 
 // 装配 Wails 应用、主窗口与托盘并进入事件循环
 func (w *WindowManager) start(svc *ClientService) error {
-	notifier := notifications.New()
-	svc.svc.Notifier = notifier
-	if err := svc.svc.validate(); err != nil {
-		return err
-	}
+	notifier := svc.svc.Notifier
 
 	wailsApp := application.New(application.Options{
 		Name:        "RemLink",
@@ -128,6 +124,7 @@ func (w *WindowManager) start(svc *ClientService) error {
 	})
 	main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !svc.svc.Config.Get().Tray() {
+			_ = svc.Disconnect()
 			w.quit()
 			return
 		}
@@ -150,6 +147,7 @@ func (w *WindowManager) start(svc *ClientService) error {
 			_ = svc.Disconnect()
 		}),
 		application.NewMenuItem("退出").OnClick(func(*application.Context) {
+			_ = svc.Disconnect()
 			wailsApp.Quit()
 		}),
 	))
@@ -404,23 +402,20 @@ func (w *WindowManager) setLastBase(base string) {
 }
 
 func (w *WindowManager) notify(e base.Event) {
+	if e.Kind != "notice" || e.Notice == nil || (e.Notice.Level != "warn" && e.Notice.Level != "error") {
+		return
+	}
 	w.mu.Lock()
 	notifier := w.notifier
 	w.mu.Unlock()
-	if e.Kind == "notice" && e.Notice != nil && notifier != nil {
-		if e.Notice.Level != "warn" && e.Notice.Level != "error" {
-			return
-		}
-		title := "RemLink 消息"
-		if e.Notice.Level == "warn" || e.Notice.Level == "error" {
-			title = "RemLink 警告"
-		}
-		_ = notifier.SendNotification(notifications.NotificationOptions{
-			ID:    "remlink-" + fmt.Sprint(time.Now().UnixNano()),
-			Title: title,
-			Body:  e.Notice.Text,
-		})
+	if notifier == nil {
+		return
 	}
+	_ = notifier.SendNotification(notifications.NotificationOptions{
+		ID:    "remlink-" + fmt.Sprint(time.Now().UnixNano()),
+		Title: "RemLink 警告",
+		Body:  e.Notice.Text,
+	})
 }
 
 func (w *WindowManager) handleEvent(e base.Event) {

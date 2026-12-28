@@ -37,35 +37,28 @@ func redactHeaders(raw string) string {
 }
 
 func InitHeaders() {
-	// 双栈能力声明（与 AnyConnect 一致）：服务端配置 Ipv6CIDR 时会分配 v6 地址，
-	// 通过 X-CSTP-Address-IP6 / X-CSTP-DNS-IP6 / X-CSTP-Split-*-IP6 下发
-	reqHeaders["X-CSTP-Address-Type"] = "IPv6,IPv4"
-	reqHeaders["X-CSTP-Full-IPv6-Capability"] = "true"
 	// Payload + 8 + 加密扩展位 + TCP或UDP头 + IP头 最好小于 1500，这里参考 AnyConnect 设置
 	reqHeaders["X-CSTP-MTU"] = "1399"
 	reqHeaders["X-CSTP-Base-MTU"] = "1399"
-	// if base.Cfg.OS == "android" || base.Cfg.OS == "ios" {
-	//    reqHeaders["X-CSTP-License"] = "mobile"
-	// }
 }
 
-func initTunnel() error {
+func initTunnel(sess *session.Session) error {
 	// https://datatracker.ietf.org/doc/html/draft-mavrogiannopoulos-openconnect-03#section-2.1.3
-	reqHeaders["Cookie"] = "webvpn=" + session.Sess.SessionToken // 无论什么服务端都需要通过 Cookie 发送 Session
+	reqHeaders["Cookie"] = "webvpn=" + sess.SessionToken() // 无论什么服务端都需要通过 Cookie 发送 Session
 	// 注意：服务端读取的是 X-CSTP-Local-Address-IP4（RemLink/anylink/ocserv 同名），
 	// 旧值 X-CSTP-Local-VPNAddress-IP4 是错误拼写，服务端永远取不到
-	reqHeaders["X-CSTP-Local-Address-IP4"] = base.LocalInterface.Ip4
+	reqHeaders["X-CSTP-Local-Address-IP4"] = base.LocalInterface().Ip4
 
 	// Legacy Establishment of Secondary UDP Channel https://datatracker.ietf.org/doc/html/draft-mavrogiannopoulos-openconnect-02#section-2.1.5.1
 	// worker-vpn.c WSPCONFIG(ws)->udp_port != 0 && req->master_secret_set != 0 否则 disabling UDP (DTLS) connection
 	// 如果开启 dtls_psk（默认开启，见配置说明） 且 CipherSuite 包含 PSK-NEGOTIATE（仅限ocserv），worker-http.c 自动设置 req->master_secret_set = 1
 	// 此时无需手动设置 Secret，会自动协商建立 dtls 链接，AnyConnect 客户端不支持
-	var err error
-	session.Sess.PreMasterSecret, err = utils.MakeMasterSecret()
+	secret, err := utils.MakeMasterSecret()
 	if err != nil {
 		return err
 	}
-	reqHeaders["X-DTLS-Master-Secret"] = hex.EncodeToString(session.Sess.PreMasterSecret) // A hex encoded pre-master secret to be used in the legacy DTLS session negotiation
+	sess.SetPreMasterSecret(secret)
+	reqHeaders["X-DTLS-Master-Secret"] = hex.EncodeToString(secret)
 
 	// https://gitlab.com/openconnect/ocserv/-/blob/master/src/worker-http.c#L150
 	// https://github.com/openconnect/openconnect/blob/master/gnutls-dtls.c#L75
@@ -73,14 +66,14 @@ func initTunnel() error {
 	return nil
 }
 
-func SetupTunnel() error {
-	if err := initTunnel(); err != nil {
+func SetupTunnel(sess *session.Session) error {
+	if err := initTunnel(sess); err != nil {
 		return err
 	}
 
 	// https://github.com/golang/go/commit/da6c168378b4c1deb2a731356f1f438e4723b8a7
 	// https://github.com/golang/go/issues/17227#issuecomment-341855744
-	req, err := http.NewRequest("CONNECT", session.Prof.Scheme+session.Prof.HostWithPort+"/CSCOSSLC/tunnel", nil)
+	req, err := http.NewRequest("CONNECT", session.BaseURL()+"/CSCOSSLC/tunnel", nil)
 	if err != nil {
 		return err
 	}
@@ -123,21 +116,21 @@ func SetupTunnel() error {
 
 	for _, ck := range resp.Cookies() {
 		if ck.Name == "portal_session" && ck.Value != "" {
-			if u, err := url.Parse(session.Prof.Scheme + session.Prof.HostWithPort); err == nil {
+			if u, err := url.Parse(session.BaseURL()); err == nil {
 				session.PortalClient().Jar.SetCookies(u, []*http.Cookie{ck})
 			}
 			break
 		}
 	}
 
-	cSess := session.Sess.NewConnSession(&resp.Header)
+	cSess := sess.NewConnSession(&resp.Header)
 	// 用 SplitHostPort 而非 Split(":")：服务器经 IPv6 连入时地址形如 [2001:db8::1]:443
 	if host, _, err := net.SplitHostPort(session.Conn.RemoteAddr().String()); err == nil {
 		cSess.ServerAddress = host
 	} else {
 		cSess.ServerAddress = session.Conn.RemoteAddr().String()
 	}
-	cSess.Hostname = session.Prof.Host
+	cSess.Hostname = session.Host()
 	cSess.TLSCipherSuite = tls.CipherSuiteName(session.Conn.ConnectionState().CipherSuite)
 
 	err = setupTun(cSess)
@@ -160,13 +153,12 @@ func SetupTunnel() error {
 	// https://datatracker.ietf.org/doc/html/draft-mavrogiannopoulos-openconnect-03#section-2.1.4
 	go tlsChannel(session.Conn, session.BufR, cSess, resp)
 
-	if !base.Cfg.NoDTLS && cSess.DTLSPort != "" {
+	if !base.Cfg.NoDTLS() && cSess.DTLSPort != "" {
 		// https://datatracker.ietf.org/doc/html/draft-mavrogiannopoulos-openconnect-03#section-2.1.5
 		go dtlsChannel(cSess)
 	}
 
 	cSess.DPDTimer()
-	cSess.ReadDeadTimer()
 
 	return err
 }

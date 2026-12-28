@@ -47,7 +47,7 @@ func SetRoutes(cSess *session.ConnSession) error {
 			}
 		}
 	} else {
-		cmdStr1 := fmt.Sprintf("route add -host %s %s", cSess.ServerAddress, base.LocalInterface.Gateway)
+		cmdStr1 := fmt.Sprintf("route add -host %s %s", cSess.ServerAddress, base.LocalInterface().Gateway)
 		if e := execCmd([]string{cmdStr1}); e != nil {
 			return e
 		}
@@ -69,7 +69,7 @@ func SetRoutes(cSess *session.ConnSession) error {
 	if len(cSess.SplitExclude) > 0 {
 		for _, ipMask := range cSess.SplitExclude {
 			dst := utils.IPMaskToCIDR(ipMask)
-			cmdStr := fmt.Sprintf("route add -net %s %s", dst, base.LocalInterface.Gateway)
+			cmdStr := fmt.Sprintf("route add -net %s %s", dst, base.LocalInterface().Gateway)
 			err = execCmd([]string{cmdStr})
 			if err != nil {
 				return routingError(dst, err)
@@ -77,7 +77,7 @@ func SetRoutes(cSess *session.ConnSession) error {
 		}
 	}
 
-	// ===== IPv6 路由（服务端 -IP6 头，CIDR 格式）=====
+	// IPv6 路由（服务端 -IP6 头，CIDR 格式）
 	if cSess.VPNAddress6 != "" {
 		include6 := cSess.SplitInclude6
 		if len(include6) == 0 && globalMode {
@@ -135,15 +135,12 @@ func getGateway6() string {
 }
 
 func ResetRoutes(cSess *session.ConnSession) {
-	// cmdStr1 := fmt.Sprintf("route delete default %s", cSess.VPNAddress)
-	// cmdStr2 := fmt.Sprintf("route add default %s", base.LocalInterface.Gateway)
-
 	serverIP := net.ParseIP(cSess.ServerAddress)
 	if serverIP != nil && serverIP.To4() == nil {
 		cmdStr := fmt.Sprintf("route delete -inet6 -host %s", cSess.ServerAddress)
 		_ = execCmd([]string{cmdStr})
 	} else {
-		cmdStr3 := fmt.Sprintf("route delete -host %s %s", cSess.ServerAddress, base.LocalInterface.Gateway)
+		cmdStr3 := fmt.Sprintf("route delete -host %s %s", cSess.ServerAddress, base.LocalInterface().Gateway)
 		_ = execCmd([]string{cmdStr3})
 	}
 
@@ -158,7 +155,7 @@ func ResetRoutes(cSess *session.ConnSession) {
 	if len(cSess.SplitExclude) > 0 {
 		for _, ipMask := range cSess.SplitExclude {
 			dst := utils.IPMaskToCIDR(ipMask)
-			cmdStr := fmt.Sprintf("route delete -net %s %s", dst, base.LocalInterface.Gateway)
+			cmdStr := fmt.Sprintf("route delete -net %s %s", dst, base.LocalInterface().Gateway)
 			_ = execCmd([]string{cmdStr})
 		}
 	}
@@ -168,7 +165,7 @@ func ResetRoutes(cSess *session.ConnSession) {
 			ips := value.([]string)
 			for _, ip := range ips {
 				dst := ip + "/32"
-				cmdStr := fmt.Sprintf("route delete -net %s %s", dst, base.LocalInterface.Gateway)
+				cmdStr := fmt.Sprintf("route delete -net %s %s", dst, base.LocalInterface().Gateway)
 				_ = execCmd([]string{cmdStr})
 			}
 
@@ -192,7 +189,7 @@ func DynamicAddIncludeRoutes(ips []string) {
 func DynamicAddExcludeRoutes(ips []string) {
 	for _, ip := range ips {
 		dst := ip + "/32"
-		cmdStr := fmt.Sprintf("route add -net %s %s", dst, base.LocalInterface.Gateway)
+		cmdStr := fmt.Sprintf("route add -net %s %s", dst, base.LocalInterface().Gateway)
 		_ = execCmd([]string{cmdStr})
 	}
 }
@@ -226,12 +223,9 @@ func GetLocalInterface() error {
 		}
 	}
 
-	base.LocalInterface.Name = localInterface.Name
-	base.LocalInterface.Ip4 = localInterfaceIP.String()
-	base.LocalInterface.Gateway = gateway.String()
-	base.LocalInterface.Mac = localInterface.HardwareAddr.String()
+	base.SetLocalInterface(localInterface.Name, localInterfaceIP.String(), localInterface.HardwareAddr.String(), gateway.String())
 
-	base.Info("GetLocalInterface:", fmt.Sprintf("%+v", *base.LocalInterface))
+	base.Info("GetLocalInterface:", fmt.Sprintf("%+v", base.LocalInterface()))
 
 	return nil
 }

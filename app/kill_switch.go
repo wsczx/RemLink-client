@@ -17,10 +17,13 @@ func KillSwitchEnabled() bool { return killSwitchOn.Load() }
 // 启用时从当前网关地址解析服务端 host/port，供各平台放行 VPN 端口
 func ApplyKillSwitch(on bool) error {
 	if !on {
+		if err := DisableKillSwitch(); err != nil {
+			return err
+		}
 		killSwitchOn.Store(false)
-		return DisableKillSwitch()
+		return nil
 	}
-	host := session.Prof.HostWithPort
+	host := session.HostWithPort()
 	port := 443
 	if h, p, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -38,6 +41,7 @@ func ApplyKillSwitch(on bool) error {
 
 func disableKillSwitchSafe() {
 	defer func() { _ = recover() }()
-	killSwitchOn.Store(false)
-	_ = DisableKillSwitch()
+	if DisableKillSwitch() == nil {
+		killSwitchOn.Store(false)
+	}
 }

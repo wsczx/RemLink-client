@@ -78,7 +78,6 @@ export const ClearClientCert = (): Promise<void> => call("ClearClientCert");
 export const ClientCertInfo = (): Promise<string> => call("ClientCertInfo");
 export const RevealOTP = (password: string): Promise<Record<string, any>> =>
   call("RevealOTP", [password]);
-export const WebVPNMe = (): Promise<Record<string, any>> => call("WebVPNMe");
 export const ForgotPassword = (
   username: string,
   email: string,

@@ -18,6 +18,7 @@ type AppConfig struct {
 	Transport      string        `json:"transport"` // "" / "auto" 自动优先 UDP，"tcp" 仅 TCP
 	MinimizeToTray *bool         `json:"minimize_to_tray,omitempty"`
 	LogLevel       string        `json:"log_level,omitempty"`
+	ProfileHash    string        `json:"profile_hash,omitempty"`
 	Notices        []Notice      `json:"notices,omitempty"`
 }
 

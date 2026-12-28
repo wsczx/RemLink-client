@@ -12,6 +12,7 @@ import (
 	sysinfo "github.com/elastic/go-sysinfo"
 	"github.com/jackpal/gateway"
 	"remlink-client/base"
+	"remlink-client/session"
 	"remlink-client/tunnel"
 )
 
@@ -23,11 +24,12 @@ type ifaceInfo struct {
 
 func localInfo() map[string]any {
 	res := map[string]any{
-		"os":       runtime.GOOS,
-		"arch":     runtime.GOARCH,
-		"version":  base.Cfg.AgentVersion,
-		"hostname": "",
-		"os_name":  "",
+		"os":        runtime.GOOS,
+		"arch":      runtime.GOARCH,
+		"version":   base.Version(),
+		"device_id": session.DeviceID(),
+		"hostname":  "",
+		"os_name":   "",
 	}
 	if h, err := sysinfo.Host(); err == nil {
 		info := h.Info()

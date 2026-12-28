@@ -28,7 +28,6 @@ func getPayloadBuffer() *session.Payload {
 func putPayloadBuffer(pl *session.Payload) {
 	// DPD-REQ、KEEPALIVE 等数据
 	if cap(pl.Data) != BufferSize {
-		// base.Debug("payload is:", pl.Data)
 		return
 	}
 

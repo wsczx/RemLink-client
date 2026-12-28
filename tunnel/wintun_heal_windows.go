@@ -3,6 +3,7 @@
 package tunnel
 
 import (
+	"errors"
 	"os/exec"
 	"strings"
 	"unsafe"
@@ -125,6 +126,15 @@ func healWintunDriver() {
 
 func HealWintun() {
 	healWintunDriver()
+}
+
+// 仅驱动文件缺失/残留才允许系统级自愈，避免权限不足等失败误删驱动
+func wintunDriverStale(err error) bool {
+	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "cannot find the file") || strings.Contains(msg, "找不到指定的文件")
 }
 
 func cutAfter(s, key string) (string, bool) {
