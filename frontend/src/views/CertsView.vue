@@ -82,8 +82,8 @@
 
     <n-modal v-model:show="showDownload" preset="card" title="下载客户端证书" style="width: 400px">
       <div class="dl-info">用户组：<b>{{ target?.groupname }}</b></div>
-      <p class="dl-hint">P12 证书需设置加密密码；CSR 模式下将直接导出 PEM 证书。</p>
-      <n-form label-placement="top">
+      <p class="dl-hint">{{ target?.is_csr_based ? "CSR 模式将直接导出 PEM 证书。" : "P12 证书需设置加密密码。" }}</p>
+      <n-form v-if="!target?.is_csr_based" label-placement="top">
         <n-form-item label="P12 加密密码">
           <n-input v-model:value="p12Pwd" type="password" show-password-on="click" placeholder="请输入加密密码" />
         </n-form-item>
@@ -101,7 +101,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import {
-  NButton, NCard, NForm, NFormItem, NInput, NModal, NSpace, NTag, useDialog, useMessage,
+  NButton, NForm, NFormItem, NInput, NModal, NSpace, NTag, useDialog, useMessage,
 } from "naive-ui";
 import { ClientService, cleanError } from "../api/client";
 import { useConnectionStore } from "../stores/connection";
@@ -205,13 +205,15 @@ function openDownload(c: Record<string, any>) {
 
 async function download() {
   if (!target.value) return;
-  if (!p12Pwd.value && !target.value.is_csr_based) {
+  const csr = !!target.value.is_csr_based;
+  if (!csr && !p12Pwd.value) {
     message.warning("请输入 P12 加密密码");
     return;
   }
   dlBusy.value = true;
   try {
-    const r = await ClientService.DownloadCert(target.value.groupname, p12Pwd.value);
+    // 服务端在 CSR 判断前校验密码非空，CSR 模式传占位值
+    const r = await ClientService.DownloadCert(target.value.groupname, csr ? "-" : p12Pwd.value);
     const bin = atob(r.data);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
