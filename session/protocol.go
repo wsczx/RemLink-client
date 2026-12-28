@@ -6,8 +6,6 @@ const (
 	PTypeDPDResp     = 0x04
 	PTypeDisconnect  = 0x05
 	PTypeKeepalive   = 0x07
-	PTypeCompressed  = 0x08
-	PTypeTerminate   = 0x09
 	PTypeReconfigure = 0x0A
 )
 
