@@ -30,8 +30,8 @@
           :class="{ active: props.active === item.key }" @click="emit('update:active', item.key)">
           <span class="nav-ico" v-html="item.ico"></span>
           <span class="nav-label">{{ item.label }}</span>
-          <span v-if="item.key === 'notice' && notices.count" class="nav-badge">{{
-            notices.count > 99 ? '99+' : notices.count
+          <span v-if="item.key === 'notice' && notices.alertCount" class="nav-badge">{{
+            notices.alertCount > 99 ? '99+' : notices.alertCount
             }}</span>
         </button>
       </div>

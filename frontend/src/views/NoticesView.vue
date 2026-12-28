@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2>消息通知</h2>
-        <p>服务端公告与本地连接事件</p>
+        <p>服务端公告与需要处理的错误</p>
       </div>
       <n-space size="small">
         <RefreshButton @refresh="notices.load" />

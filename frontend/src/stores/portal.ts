@@ -17,7 +17,7 @@ export const usePortalStore = defineStore("portal", () => {
   const dashboard = ref<Record<string, any>>({});
   const loading = ref(false);
   let loadSeq = 0;
-  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const retryTimers = new Set<ReturnType<typeof setTimeout>>();
 
   const announcement = computed(() =>
     dashboard.value?.announcement_enabled !== 2 && dashboard.value?.announcement
@@ -68,12 +68,18 @@ export const usePortalStore = defineStore("portal", () => {
     return s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   }
 
+  function scheduleRetry(retries: number) {
+    const timer = setTimeout(() => {
+      retryTimers.delete(timer);
+      void load(retries);
+    }, 600);
+    retryTimers.add(timer);
+  }
+
   function clear() {
     loadSeq++;
-    if (retryTimer !== null) {
-      clearTimeout(retryTimer);
-      retryTimer = null;
-    }
+    retryTimers.forEach((t) => clearTimeout(t));
+    retryTimers.clear();
     me.value = null;
     groups.value = [];
     dashboard.value = {};
@@ -104,7 +110,7 @@ export const usePortalStore = defineStore("portal", () => {
       ]);
       if (seq !== loadSeq || !conn.connected) return;
       if (!m && retries > 0) {
-        retryTimer = setTimeout(() => void load(retries - 1), 600);
+        scheduleRetry(retries - 1);
         return;
       }
       me.value = m || null;
@@ -120,7 +126,7 @@ export const usePortalStore = defineStore("portal", () => {
       if (seq !== loadSeq || !conn.connected) return;
       if (conn.connected) console.warn("[remlink] portal load:", cleanError(e));
       if (retries > 0) {
-        retryTimer = setTimeout(() => void load(retries - 1), 600);
+        scheduleRetry(retries - 1);
       } else {
         me.value = null;
         groups.value = [];

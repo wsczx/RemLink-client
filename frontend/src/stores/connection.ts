@@ -50,6 +50,10 @@ export const useConnectionStore = defineStore("connection", () => {
         connectedAt.value = 0;
         lastStatsAt = 0;
         group.value = "";
+        tunnel.value = null;
+        stats.value = null;
+        rxRate.value = 0;
+        txRate.value = 0;
         useWebAppsStore().clear();
       }
     }
@@ -65,8 +69,8 @@ export const useConnectionStore = defineStore("connection", () => {
       if (st.status) status.value = st.status as ConnStatus;
       server.value = (st.server as string) || "";
       group.value = (st.group as string) || "";
-      if (st.tunnel) tunnel.value = st.tunnel as TunnelInfo;
-      if (st.error) error.value = st.error as string;
+      tunnel.value = (st.tunnel as TunnelInfo) || null;
+      error.value = (st.error as string) || "";
       if (
         st.status === "connected" &&
         typeof st.duration_secs === "number" &&
@@ -79,18 +83,29 @@ export const useConnectionStore = defineStore("connection", () => {
     }
   }
 
+  async function call(action: () => Promise<unknown>): Promise<boolean> {
+    try {
+      await action();
+      return true;
+    } catch (e) {
+      error.value = cleanError(e);
+      console.warn("[remlink] 操作失败:", cleanError(e));
+      return false;
+    }
+  }
+
   async function connect(raw: string) {
     error.value = "";
-    await ClientService.Connect(raw);
+    return call(() => ClientService.Connect(raw));
   }
 
   async function connectWithOtherAccount(raw: string) {
     error.value = "";
-    await ClientService.ConnectWithOtherAccount(raw);
+    await call(() => ClientService.ConnectWithOtherAccount(raw));
   }
 
   async function disconnect() {
-    await ClientService.Disconnect();
+    await call(() => ClientService.Disconnect());
   }
 
   async function pollStats() {

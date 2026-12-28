@@ -24,11 +24,11 @@ const conn = useConnectionStore();
 const portal = usePortalStore();
 const policyStore = usePolicyStore();
 watch(() => conn.status, (s) => {
-  if (s === "connected") { portal.load(); policyStore.load(); }
-  else if (s === "disconnected" || s === "error") { portal.clear(); policyStore.load(); }
+  if (s === "connected") { void portal.load(); void policyStore.load(); }
+  else if (s === "disconnected" || s === "error") { portal.clear(); policyStore.clear(); }
 });
 void portal.loadLoginConfig();
 void conn.load();
-void policyStore.load().catch(() => { });
+void policyStore.load();
 void useNoticesStore().load().catch(() => { });
 void useServersStore().load().catch(() => { });

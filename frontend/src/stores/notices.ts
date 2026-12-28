@@ -6,6 +6,7 @@ import type { Notice, AppEvent } from "../wailsjs/go/ClientService/models";
 export const useNoticesStore = defineStore("notices", () => {
   const items = ref<Notice[]>([]);
   const count = computed(() => items.value.length);
+  const alertCount = computed(() => items.value.filter((n) => n.level !== "info").length);
   let loadSeq = 0;
   const itemKey = (n: Notice) => `${n.time}|${n.level}|${n.text}`;
 
@@ -33,5 +34,5 @@ export const useNoticesStore = defineStore("notices", () => {
   }
 
   onEvent(applyEvent);
-  return { items, count, applyEvent, load, clear };
+  return { items, count, alertCount, applyEvent, load, clear };
 });
