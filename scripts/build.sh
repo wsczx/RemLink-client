@@ -156,7 +156,11 @@ if [ "$OS" = "darwin" ] || [ "$OS" = "macos" ]; then
 </dict>
 </plist>
 PLIST
-    out="$bundle"
+    out="artifact-dist/remlink-client-${OS}-${ARCH}.app.zip"
+    echo "生成 macOS 分发包 $out ..."
+    rm -f "$out"
+    (cd artifact-dist && zip -qr "$(basename "$out")" "$(basename "$bundle")")
+    rm -rf "$bundle"
 fi
 
 if [ "$OS" = "linux" ]; then
@@ -178,10 +182,7 @@ if [ "$OS" = "linux" ]; then
 fi
 
 echo "=============================="
-if [ "$OS" = "darwin" ] || [ "$OS" = "macos" ]; then
-    ls -lh "$out/Contents/MacOS/RemLink" "$out/Contents/Info.plist" "$out/Contents/Resources/icon.icns" "$out/Contents/Resources/remlink-helper"
-    file "$out/Contents/MacOS/RemLink" "$out/Contents/Resources/remlink-helper"
-elif [ "$OS" = "linux" ]; then
+if [ "$OS" = "linux" ]; then
     ls -lh "build/linux-$ARCH/remlink-client" "build/linux-$ARCH/remlink-helper" "$out"
     file "build/linux-$ARCH/remlink-client" "build/linux-$ARCH/remlink-helper" "$out"
 else

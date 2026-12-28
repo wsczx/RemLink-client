@@ -1,7 +1,7 @@
 FROM golang:1.26-trixie
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      nodejs npm file ca-certificates \
+      nodejs npm file zip ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0 \

@@ -13,7 +13,7 @@ cd "$SCRIPT_DIR/.."
 
 IMAGE="remlink-client-builder"
 echo "构建编译镜像 $IMAGE ..."
-docker build -q -f docker/Dockerfile.builder -t "$IMAGE" .
+docker build -q -f docker/Dockerfile -t "$IMAGE" .
 
 echo "容器内编译 $OS/$ARCH ..."
 docker run --rm --user "$(id -u):$(id -g)" \
