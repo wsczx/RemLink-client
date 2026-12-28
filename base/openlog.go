@@ -9,10 +9,16 @@ import (
 
 func OpenLog() error {
 	p := LogPath()
-	if runtime.GOOS == "windows" {
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", strings.ReplaceAll(p, "/", `\`)).Start()
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", strings.ReplaceAll(p, "/", `\`))
+	case "darwin":
+		cmd = exec.Command("open", p)
+	default:
+		cmd = exec.Command("xdg-open", p)
 	}
-	if err := exec.Command("xdg-open", p).Start(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return errors.New("无法打开日志: " + err.Error())
 	}
 	return nil

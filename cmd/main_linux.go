@@ -27,9 +27,9 @@ const (
 )
 
 var (
-	ifNameRe  = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
-	domainRe  = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
-	optionRe  = regexp.MustCompile(`^[a-zA-Z0-9_:-]+$`)
+	ifNameRe   = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+	domainRe   = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
+	optionRe   = regexp.MustCompile(`^[a-zA-Z0-9_:-]+$`)
 	hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
 )
 

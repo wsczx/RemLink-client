@@ -146,7 +146,7 @@ type PortalCert struct {
 // 原生认证表单（引擎消费服务端 WebAuth JSON API 后下发给 UI）
 // Status 决定 UI 渲染哪种输入：
 //
-//	select_group → 组下拉框；credentials → 用户名/密码；otp → 动态码；
+//	identify → 用户名；select_group → 组下拉框；credentials → 用户名/密码；otp → 动态码；
 //	sms_phone → 手机号；sms → 短信码；radius → 挑战码；change_pwd → 新密码×2
 //
 // Error 非空表示上一次提交失败，UI 就地显示错误并允许重新输入
@@ -163,7 +163,7 @@ type WebAuthForm struct {
 
 // 引擎 → UI 的事件通道载荷
 type Event struct {
-	Kind    string       `json:"kind"` // status | webauth | tunnel | stats | log | error | sso-login | notice
+	Kind    string       `json:"kind"` // status | webauth | tunnel | stats | log | error | sso-login | notice | servers
 	Status  ConnStatus   `json:"status,omitempty"`
 	WebAuth *WebAuthForm `json:"webauth,omitempty"` // webauth: 原生认证表单（组选择/凭据/挑战码）
 	Tunnel  *TunnelInfo  `json:"tunnel,omitempty"`

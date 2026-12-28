@@ -97,8 +97,8 @@ func helperMatchesBundle(src string) bool {
 // AdminHelperInstalled 返回 root 助手是否已安装且与当前版本一致
 func AdminHelperInstalled() bool { return helperInstalled() }
 
-// EnsureAdminHelper 首次以管理员权限安装 setuid root 助手，后续连接直接复用
-func EnsureAdminHelper() error {
+// 首次以管理员权限安装 setuid root 助手，后续连接直接复用
+func InstallAdminHelper() error {
 	helperInstallMu.Lock()
 	defer helperInstallMu.Unlock()
 	src, err := helperBundlePath()
@@ -109,11 +109,11 @@ func EnsureAdminHelper() error {
 		return nil
 	}
 	script := fmt.Sprintf(
-		`pkill -x remlink-helper 2>/dev/null || true; mkdir -p "/Library/Application Support/RemLink" && cp %s %s && xattr -c %s && chown root:wheel %s && chmod 4755 %s`,
+		"pkill -x remlink-helper 2>/dev/null || true; mkdir -p \"/Library/Application Support/RemLink\" && cp %s %s && xattr -c %s && chown root:wheel %s && chmod 4755 %s",
 		appleScriptQuote(src), appleScriptQuote(helperInstallPath),
 		appleScriptQuote(helperInstallPath), appleScriptQuote(helperInstallPath), appleScriptQuote(helperInstallPath),
 	)
-	cmd := exec.Command("osascript", "-e", `do shell script `+appleScriptQuote(script)+` with administrator privileges`)
+	cmd := exec.Command("osascript", "-e", "do shell script "+appleScriptQuote(script)+" with administrator privileges")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("安装管理员权限助手失败（需输入管理员密码）: %w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -125,10 +125,10 @@ func EnsureAdminHelper() error {
 }
 
 func appleScriptQuote(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	s = strings.ReplaceAll(s, "\n", `\n`)
-	return `"` + s + `"`
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, "\"", "\\\"")
+	s = strings.ReplaceAll(s, "\n", "\\n")
+	return "\"" + s + "\""
 }
 
 func helperDial() (*net.UnixConn, error) {
@@ -158,7 +158,7 @@ func helperDial() (*net.UnixConn, error) {
 }
 
 func helperCall(req helperRequest, withFD bool) (helperResponse, int, error) {
-	if err := EnsureAdminHelper(); err != nil {
+	if err := InstallAdminHelper(); err != nil {
 		return helperResponse{}, -1, err
 	}
 	conn, err := helperDial()

@@ -96,8 +96,8 @@ func helperMatchesBundle(src string) bool {
 // AdminHelperInstalled 返回 root 助手是否已安装
 func AdminHelperInstalled() bool { return helperInstalled() }
 
-// EnsureAdminHelper 首次以管理员权限安装 setuid root 助手，后续连接直接复用
-func EnsureAdminHelper() error {
+// 首次以管理员权限安装 setuid root 助手，后续连接直接复用
+func InstallAdminHelper() error {
 	helperInstallMu.Lock()
 	defer helperInstallMu.Unlock()
 	src, err := helperBundlePath()
@@ -166,7 +166,7 @@ func helperDial() (*net.UnixConn, error) {
 }
 
 func helperCall(req helperRequest, withFD bool) (helperResponse, int, error) {
-	if err := EnsureAdminHelper(); err != nil {
+	if err := InstallAdminHelper(); err != nil {
 		return helperResponse{}, -1, err
 	}
 	conn, err := helperDial()

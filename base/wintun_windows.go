@@ -10,17 +10,6 @@ import (
 )
 
 // 把内嵌的 wintun.dll 释放到 exe 同目录
-//
-// golang.zx2c4.com/wintun 用
-//
-//	windows.LoadLibraryEx("wintun.dll", 0, LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32)
-//
-// 加载，只会在 exe 目录与 system32 查找 wintun.dll
-//
-// 关键：不能每次启动都无条件删除重写。首次连接成功后 wintun.sys 驱动已装入系统、
-// wintun.dll 可能被驱动服务或进程占用，此时强删会失败（或被忽略）并留下损坏/缺失的 dll，
-// 导致后续 WintunCreateAdapter 报 "The system cannot find the file specified"
-// 因此：内容一致则跳过；不一致才原子替换；替换失败则明确报错，不静默继续
 func extractWintunDLL() error {
 	exe, err := os.Executable()
 	if err != nil {

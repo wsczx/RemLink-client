@@ -146,7 +146,7 @@ func handle(req request) (response, int) {
 		}
 		return response{Output: string(out)}, -1
 	case "pf-anchor":
-		if err := ensurePFAnchor(); err != nil {
+		if err := addPFAnchor(); err != nil {
 			return response{Error: err.Error()}, -1
 		}
 		return response{}, -1
@@ -262,7 +262,7 @@ func validateExec(name string, args []string, stdin string) error {
 	return nil
 }
 
-func ensurePFAnchor() error {
+func addPFAnchor() error {
 	const path = "/etc/pf.conf"
 	const anchor = `anchor "remlink_killswitch"`
 	data, err := os.ReadFile(path)
