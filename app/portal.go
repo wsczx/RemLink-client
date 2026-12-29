@@ -54,11 +54,21 @@ func (p *PortalManager) publicBase() (string, error) {
 	return "", errNotConnected
 }
 
+// 门户数据接口标识专属客户端，服务端据此在用户门户关闭时放行
+func setPortalAgent(req *http.Request) {
+	req.Header.Set("User-Agent", base.Cfg.AgentName())
+}
+
 func (p *PortalManager) get(path string, out any) error {
 	if !p.ready() {
 		return errNotConnected
 	}
-	resp, err := session.PortalClient().Get(p.base() + path)
+	req, err := http.NewRequest(http.MethodGet, p.base()+path, nil)
+	if err != nil {
+		return err
+	}
+	setPortalAgent(req)
+	resp, err := session.PortalClient().Do(req)
 	if err != nil {
 		return err
 	}
@@ -82,6 +92,7 @@ func (p *PortalManager) post(path string, payload any, out any) error {
 	if err != nil {
 		return err
 	}
+	setPortalAgent(req)
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -226,6 +237,7 @@ func (p *PortalManager) DownloadCert(groupName, password string) ([]byte, string
 	if err != nil {
 		return nil, "", err
 	}
+	setPortalAgent(req)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := session.PortalClient().Do(req)
 	if err != nil {
@@ -289,6 +301,7 @@ func (p *PortalManager) Logout() error {
 	if err != nil {
 		return err
 	}
+	setPortalAgent(req)
 	resp, err := session.PortalClient().Do(req)
 	if err != nil {
 		return err
