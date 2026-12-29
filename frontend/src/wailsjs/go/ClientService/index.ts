@@ -120,6 +120,8 @@ export const HasSavedCredentials = (): Promise<boolean> =>
 export const OpenLog = (): Promise<void> => call("OpenLog");
 export const GetLogTail = (lines: number): Promise<string> =>
   call("GetLogTail", [lines]);
+export const WebViewCacheSize = (): Promise<number> => call("WebViewCacheSize");
+export const ClearWebViewCache = (): Promise<void> => call("ClearWebViewCache");
 export const LocalInfo = (): Promise<Record<string, any>> => call("LocalInfo");
 export const FlushDNS = (): Promise<void> => call("FlushDNS");
 export const RepairTun = (): Promise<void> => call("RepairTun");

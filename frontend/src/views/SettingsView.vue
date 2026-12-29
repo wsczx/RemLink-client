@@ -129,6 +129,13 @@
             <n-button size="small" quaternary @click="openLog">打开日志文件</n-button>
           </n-space>
         </div>
+        <div class="set-row">
+          <div class="set-info">
+            <div class="set-name">WebView 缓存</div>
+            <div class="set-hint">{{ cacheHint }}</div>
+          </div>
+          <n-button size="small" secondary :disabled="!cacheSize" @click="clearWebViewCache">清除缓存</n-button>
+        </div>
       </div>
     </div>
 
@@ -187,6 +194,19 @@ const ksOn = ref(false);
 const fingerprint = ref("");
 const prefs = ref<Record<string, any>>({});
 const savedCreds = ref<Array<{ server: string; group: string; username: string }>>([]);
+const cacheSize = ref(0);
+
+const cacheHint = computed(() =>
+  cacheSize.value
+    ? `当前缓存 ${cacheSizeText(cacheSize.value)}，清除后下次启动客户端时生效。`
+    : "当前无 WebView 缓存；非 Windows 平台不使用该数据目录。",
+);
+
+function cacheSizeText(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
 
 const autostartHint = computed(() => {
   if (!prefs.value.autostart) return "";
@@ -211,19 +231,21 @@ const logLevelOptions = [
 async function load() {
   const safe = <T>(p: Promise<T>, fallback: T) =>
     p.catch((e) => { console.warn("[remlink] settings:", cleanError(e)); return fallback; });
-  const [, b, fp, ks, p, creds] = await Promise.all([
+  const [, b, fp, ks, p, creds, cache] = await Promise.all([
     safe(serversStore.load(), undefined),
     safe(ClientService.Brand(), {}),
     safe(ClientService.TrustedCertFingerprint(), ""),
     safe(ClientService.GetKillSwitch(), false),
     safe(ClientService.GetPreferences(), {}),
     safe(ClientService.GetSavedCredentials(), []),
+    safe(ClientService.WebViewCacheSize(), 0),
   ]);
   brand.value = b || {};
   fingerprint.value = fp || "";
   ksOn.value = !!ks;
   prefs.value = p || {};
   savedCreds.value = creds || [];
+  cacheSize.value = cache || 0;
 }
 
 function setTransport(v: string) {
@@ -373,12 +395,28 @@ async function openLog() {
   catch (e) { message.error(cleanError(e)); }
 }
 
+function clearWebViewCache() {
+  dialog.warning({
+    title: "清除 WebView 缓存",
+    content: "清除 SSO 登录窗口留下的 cookie 与缓存，下次启动客户端时生效。",
+    positiveText: "清除",
+    onPositiveClick: async () => {
+      try {
+        await ClientService.ClearWebViewCache();
+        message.success("已标记清除，下次启动客户端时生效");
+      } catch (e) {
+        message.error(cleanError(e));
+      }
+    },
+  });
+}
+
 onMounted(load);
 </script>
 
 <style scoped>
 .settings {
-  max-width: 760px;
+  max-width: 720px;
 }
 
 .set-group {

@@ -60,6 +60,7 @@ func (s *ClientService) Init() error {
 		level = "Info"
 	}
 	base.SetLogLevel(level)
+	clearWebViewCacheOnStart()
 	base.InitWintunDLL()
 	session.InitProfile()
 	tunnel.InitHeaders()
@@ -192,6 +193,9 @@ func (s *ClientService) SetAutostart(on bool) error { return base.SetAutostart(o
 func (s *ClientService) OpenLog() error { return base.OpenLog() }
 
 func (s *ClientService) GetLogTail(lines int) string { return base.LogTail(lines) }
+
+func (s *ClientService) WebViewCacheSize() int64  { return WebViewCacheSize() }
+func (s *ClientService) ClearWebViewCache() error { return MarkWebViewCacheClear() }
 
 func (s *ClientService) Connect(raw string) (string, error) {
 	return s.conn.connect(raw)

@@ -3,10 +3,12 @@ package app
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,16 +40,85 @@ type WindowManager struct {
 
 func newWindowManager() *WindowManager { return &WindowManager{} }
 
-func webviewUserDataPath() string {
+func webviewCacheDir() (string, error) {
 	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "remlink", "webview"), nil
+}
+
+func webviewCacheMarker() (string, error) {
+	p, err := base.Path()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(p), "clear-webview"), nil
+}
+
+func webviewUserDataPath() string {
+	p, err := webviewCacheDir()
 	if err != nil {
 		return ""
 	}
-	p := filepath.Join(dir, "remlink", "webview")
 	if err := os.MkdirAll(p, 0o700); err != nil {
 		return ""
 	}
 	return p
+}
+
+func WebViewCacheSize() int64 {
+	if runtime.GOOS != "windows" {
+		return 0
+	}
+	dir, err := webviewCacheDir()
+	if err != nil {
+		return 0
+	}
+	var size int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err == nil {
+			size += info.Size()
+		}
+		return nil
+	})
+	return size
+}
+
+// 运行中 Chromium 锁住数据目录，标记到下次启动时清理
+func MarkWebViewCacheClear() error {
+	p, err := webviewCacheMarker()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, nil, 0o600)
+}
+
+func clearWebViewCacheOnStart() {
+	p, err := webviewCacheMarker()
+	if err != nil {
+		return
+	}
+	if _, err := os.Stat(p); err != nil {
+		return
+	}
+	dir, err := webviewCacheDir()
+	if err != nil {
+		return
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		base.Warn("清除 WebView 缓存失败: ", err)
+		return
+	}
+	if err := os.Remove(p); err != nil {
+		base.Warn("清除 WebView 缓存标记失败: ", err)
+		return
+	}
+	base.Info("已清除 WebView 缓存")
 }
 
 // 把所有窗口操作收敛到主线程执行并兜住 panic
