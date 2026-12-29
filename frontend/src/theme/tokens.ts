@@ -21,7 +21,7 @@ function overrides(dark: boolean): GlobalThemeOverrides {
       modalColor: dark ? "#161b2e" : "#ffffff",
       popoverColor: dark ? "#161b2e" : "#ffffff",
       borderColor: dark ? "#30363d" : "#e4e7ed",
-      inputColor: dark ? "#1c2238" : "#f5f7fa",
+      inputColor: dark ? "rgba(22, 32, 54, 0.8)" : "rgba(255, 255, 255, 0.86)",
       borderRadius: "8px",
       fontSize: "13px",
     },

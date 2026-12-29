@@ -33,7 +33,7 @@ defineProps<{ includes: string[]; excludes: string[] }>();
   padding: 4px 8px;
   border-radius: 6px;
   background: var(--bg-card);
-  border: var(--tile-border);
+  border: 1px solid var(--glass-line);
   margin-bottom: 4px;
 }
 

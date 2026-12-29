@@ -27,12 +27,12 @@
 
   --bg-page: #f0f2f5;
   --bg-main: #eef2f8;
-  --bg-card: #ffffff;
+  --bg-card: rgba(255, 255, 255, 0.62);
   --bg-tile: #f5f7fa;
   --bg-tile-hover: #fafbfc;
   --bg-hover: #f5f7fa;
-  --bg-header: #f7f9fc;
-  --panel-bg: linear-gradient(155deg, #fafcff 0%, #eef4fd 100%);
+  --bg-header: rgba(255, 255, 255, 0.36);
+  --panel-bg: linear-gradient(155deg, rgba(250, 252, 255, 0.82) 0%, rgba(233, 242, 254, 0.78) 100%);
   --panel-border: #d6e4ff;
   --panel-divider: #e3ecf9;
   --banner-bg: linear-gradient(135deg, #1a3668 0%, #2a4a7f 50%, #1b3a6b 100%);
@@ -45,9 +45,26 @@
   --card-shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.08);
   --glow-primary: rgba(64, 158, 255, 0.35);
   --glow-success: rgba(103, 194, 58, 0.45);
-  --canvas-grid: rgba(64, 158, 255, 0.045);
-  --canvas-glow: rgba(64, 158, 255, 0.16);
-  --ring-track: #d9e7f8;
+  --shell-bg: linear-gradient(180deg, #0f1a35 0%, #1a3564 100%);
+  --sidebar-grad: linear-gradient(165deg, rgba(14, 24, 50, 0.96) 0%, rgba(18, 33, 66, 0.9) 62%, rgba(24, 52, 98, 0.84) 100%);
+  --sidebar-active: linear-gradient(100deg, #2f6fe0 0%, #3b8cf5 100%);
+  --sidebar-glow: rgba(46, 120, 235, 0.55);
+  --overview-bg: linear-gradient(165deg, #eef6ff 0%, #e4efff 52%, #eaf7ff 100%);
+  --deco-wave: rgba(120, 170, 240, 0.28);
+  --deco-wave-soft: rgba(90, 200, 190, 0.16);
+  --deco-dot: rgba(90, 150, 225, 0.22);
+  --hero-blue: linear-gradient(145deg, #3d9bff 0%, #1560e8 100%);
+  --hero-ring: rgba(255, 255, 255, 0.7);
+  --glass-card: rgba(255, 255, 255, 0.86);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.9);
+  --glass-line: rgba(120, 160, 215, 0.18);
+  --glass-shadow: 0 8px 26px rgba(38, 80, 150, 0.09);
+  --glass-blur: blur(10px);
+  --modal-shadow: 0 18px 48px rgba(20, 55, 115, 0.22);
+  --modal-mask: rgba(14, 34, 72, 0.28);
+  --connected-green: #16b26a;
+  --state-green-bg: #e7f8ee;
+  --state-blue-bg: #eaf2ff;
 
   --text-primary: #303133;
   --text-regular: #606266;
@@ -76,12 +93,12 @@ html.dark {
 
   --bg-page: #0d1117;
   --bg-main: #0b101b;
-  --bg-card: #161b2e;
+  --bg-card: rgba(24, 35, 58, 0.62);
   --bg-tile: #1c2238;
   --bg-tile-hover: #222941;
   --bg-hover: #1c2238;
-  --bg-header: #1c2238;
-  --panel-bg: linear-gradient(155deg, #162238 0%, #131c30 100%);
+  --bg-header: rgba(24, 35, 58, 0.36);
+  --panel-bg: linear-gradient(155deg, rgba(22, 34, 56, 0.82) 0%, rgba(19, 28, 48, 0.78) 100%);
   --panel-border: #2a3b5c;
   --panel-divider: #263450;
   --banner-bg: linear-gradient(135deg, #1a3668 0%, #2a4a7f 50%, #1b3a6b 100%);
@@ -92,9 +109,25 @@ html.dark {
   --card-shadow-hover: 0 4px 18px rgba(0, 0, 0, 0.3);
   --glow-primary: rgba(64, 158, 255, 0.55);
   --glow-success: rgba(103, 194, 58, 0.65);
-  --canvas-grid: rgba(64, 158, 255, 0.055);
-  --canvas-glow: rgba(64, 158, 255, 0.22);
-  --ring-track: #243250;
+  --shell-bg: linear-gradient(180deg, #080d18 0%, #101f3c 100%);
+  --sidebar-grad: linear-gradient(165deg, rgba(10, 17, 34, 0.96) 0%, rgba(14, 26, 50, 0.9) 62%, rgba(18, 38, 72, 0.84) 100%);
+  --sidebar-active: linear-gradient(100deg, #2456a8 0%, #2f74d6 100%);
+  --sidebar-glow: rgba(46, 120, 235, 0.4);
+  --overview-bg: linear-gradient(165deg, #0d1526 0%, #101c33 55%, #0c1a2c 100%);
+  --deco-wave: rgba(80, 130, 210, 0.16);
+  --deco-wave-soft: rgba(60, 170, 160, 0.1);
+  --deco-dot: rgba(90, 150, 225, 0.12);
+  --hero-blue: linear-gradient(145deg, #3d8ff0 0%, #1b5fd0 100%);
+  --hero-ring: rgba(160, 200, 255, 0.35);
+  --glass-card: rgba(22, 32, 54, 0.8);
+  --glass-border: 1px solid rgba(120, 165, 225, 0.16);
+  --glass-line: rgba(120, 165, 225, 0.14);
+  --glass-shadow: 0 8px 26px rgba(0, 0, 0, 0.28);
+  --modal-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  --modal-mask: rgba(4, 10, 22, 0.5);
+  --connected-green: #35d68b;
+  --state-green-bg: rgba(30, 90, 60, 0.28);
+  --state-blue-bg: rgba(40, 70, 120, 0.28);
 
   --text-primary: #e6edf3;
   --text-regular: #b1bac4;
@@ -110,50 +143,53 @@ html.dark {
 
 /* 复用面板 */
 .rl-panel {
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid var(--panel-border);
   background: var(--panel-bg);
-  padding: 18px 20px 20px;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  padding: 16px 18px 18px;
 }
 .rl-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 14px;
-  margin-bottom: 16px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
   border-bottom: 1px solid var(--panel-divider);
 }
 .rl-panel-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
   color: var(--text-primary);
 }
 .rl-panel-ico {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-primary-bg);
+  background: var(--state-blue-bg);
   color: var(--color-primary);
   flex: none;
 }
 .rl-count {
   font-size: 11px;
   font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--color-primary-bg);
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--state-blue-bg);
   color: var(--color-primary);
 }
 .rl-count.ok { background: var(--success-bg); color: var(--color-success); }
 .rl-empty {
-  padding: 44px 0;
+  padding: 32px 0;
   text-align: center;
   color: var(--text-secondary);
   font-size: 14px;

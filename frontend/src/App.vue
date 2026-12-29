@@ -6,6 +6,29 @@
           <div class="app-body">
             <SideNav v-model:active="active" />
             <main class="app-main">
+              <svg class="canvas-deco" viewBox="0 0 900 640" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <pattern id="canvas-dots" width="8" height="8" patternUnits="userSpaceOnUse">
+                    <circle cx="1.6" cy="1.6" r="0.9" fill="var(--deco-dot)" />
+                  </pattern>
+                  <radialGradient id="dot-fade" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#fff" />
+                    <stop offset="55%" stop-color="#fff" stop-opacity="0.65" />
+                    <stop offset="100%" stop-color="#fff" stop-opacity="0" />
+                  </radialGradient>
+                  <mask id="dot-mask">
+                    <ellipse cx="730" cy="110" rx="200" ry="145" fill="url(#dot-fade)" />
+                  </mask>
+                </defs>
+                <rect x="530" y="0" width="370" height="260" fill="url(#canvas-dots)" opacity="0.55"
+                  mask="url(#dot-mask)" />
+                <path d="M0 250 C170 210 300 320 480 270 S740 180 900 220" stroke="var(--deco-wave)"
+                  stroke-width="22" fill="none" opacity="0.5" />
+                <path d="M0 600 C190 540 400 640 620 590 S810 550 900 570 L900 640 L0 640Z"
+                  fill="var(--deco-wave)" opacity="0.55" />
+                <path d="M0 620 C210 580 420 650 640 612 S820 585 900 600 L900 640 L0 640Z"
+                  fill="var(--deco-wave-soft)" opacity="0.7" />
+              </svg>
               <TitleBar :mode="themeMode" @toggle-theme="toggleTheme" />
               <OverviewView v-if="active === 'overview'" />
               <WebAppsView v-else-if="active === 'webapps'" />
@@ -88,12 +111,19 @@ body {
 
 /* ── 视图滚动容器（各页面共用） ── */
 .panel-scroll {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 28px;
+  padding: 18px 24px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-base) transparent;
+}
+
+.titlebar {
+  position: relative;
+  z-index: 1;
 }
 
 .panel-scroll::-webkit-scrollbar {
@@ -141,6 +171,8 @@ body {
   border-radius: var(--card-radius);
   box-shadow: var(--card-shadow);
   background: var(--bg-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   transition: box-shadow var(--transition-normal), border-color var(--transition-fast);
 }
 
@@ -163,6 +195,22 @@ body {
   font-size: 14px;
   font-weight: 650;
 }
+
+/* ── 弹窗统一质感（teleport 到 body，不受 .panel-scroll 规则影响） ── */
+.n-modal.n-card {
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--modal-shadow);
+}
+
+.n-modal-mask {
+  background-color: var(--modal-mask);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
 </style>
 
 <style scoped>
@@ -178,6 +226,7 @@ body {
   min-height: 0;
   display: flex;
   overflow: hidden;
+  background: var(--shell-bg);
 }
 
 .app-main {
@@ -187,6 +236,15 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-main);
+  background: var(--overview-bg);
+}
+
+.canvas-deco {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
 }
 </style>

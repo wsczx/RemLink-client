@@ -127,14 +127,29 @@ const navGroups = [
 
 <style scoped>
 .sidebar {
+  position: relative;
   width: var(--sidebar-width);
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--sidebar-bg);
-  border-right: 1px solid var(--border-color-light);
+  background: var(--sidebar-grad);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-right: 1px solid rgba(140, 180, 240, 0.12);
   flex: none;
   overflow: hidden;
+}
+
+.sidebar::after {
+  content: "";
+  position: absolute;
+  left: -70px;
+  bottom: -130px;
+  width: 300px;
+  height: 210px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, var(--sidebar-glow) 0%, transparent 68%);
+  pointer-events: none;
 }
 
 /* ── 品牌 ── */
@@ -164,6 +179,8 @@ const navGroups = [
 
 /* ── 导航区（顶部对齐，不随内容拉伸） ── */
 .nav-wrap {
+  position: relative;
+  z-index: 1;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -206,26 +223,15 @@ const navGroups = [
 }
 
 .nav-item:hover {
-  background: var(--sidebar-bg-hover);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--sidebar-text-hover);
 }
 
 .nav-item.active {
-  background: var(--sidebar-bg-active);
-  color: var(--sidebar-text-active);
+  background: var(--sidebar-active);
+  color: #fff;
   font-weight: 600;
-}
-
-.nav-item.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 20px;
-  border-radius: 0 2px 2px 0;
-  background: var(--color-primary);
+  box-shadow: 0 4px 14px rgba(30, 90, 200, 0.35);
 }
 
 .nav-ico {
@@ -255,9 +261,11 @@ const navGroups = [
 }
 
 .side-foot {
+  position: relative;
+  z-index: 1;
   flex: none;
   padding: 8px 8px 12px;
-  border-top: 1px solid var(--border-color-light);
+  border-top: 1px solid rgba(140, 180, 240, 0.12);
 }
 
 .foot-btn {

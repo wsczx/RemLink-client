@@ -282,6 +282,8 @@ function cancel() {
   background: var(--bg-card);
   border: var(--card-border);
   border-radius: 12px;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--card-shadow);
   box-sizing: border-box;
 }
