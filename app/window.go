@@ -225,6 +225,7 @@ func (w *WindowManager) start(svc *ClientService) error {
 
 	tray := wailsApp.SystemTray.New()
 	tray.SetIcon(ui.Icon())
+	tray.SetTooltip("RemLink：未连接")
 	tray.SetMenu(application.NewMenuFromItems(
 		application.NewMenuItem("显示窗口").OnClick(func(*application.Context) {
 			main.SetURL("/")
@@ -525,28 +526,38 @@ func (w *WindowManager) handleEvent(e base.Event) {
 			switch e.Status {
 			case base.StatusConnected:
 				w.promoteToPortal()
-				return
 			case base.StatusError, base.StatusDisconnected:
 				w.closeWebAuth()
-				return
 			}
 		}
 		if tray != nil {
-			switch e.Kind {
-			case "error":
-				tray.SetTooltip("RemLink：连接失败")
-			case "status":
-				switch e.Status {
-				case base.StatusConnected:
-					tray.SetTooltip("RemLink：已连接 " + lastBase)
-				case base.StatusConnecting:
-					tray.SetTooltip("RemLink：连接中…")
-				case base.StatusReconnecting:
-					tray.SetTooltip("RemLink：重连中…")
-				case base.StatusDisconnected:
-					tray.SetTooltip("RemLink：未连接")
-				}
+			if text := trayTooltip(e, lastBase); text != "" {
+				tray.SetTooltip(text)
 			}
 		}
 	})
+}
+
+// 返回空串表示不更新托盘提示
+func trayTooltip(e base.Event, server string) string {
+	switch e.Kind {
+	case "error":
+		return "RemLink：连接失败"
+	case "status":
+		switch e.Status {
+		case base.StatusConnected:
+			return "RemLink：已连接 " + server
+		case base.StatusConnecting:
+			return "RemLink：连接中…"
+		case base.StatusNeedAuth:
+			return "RemLink：等待认证…"
+		case base.StatusReconnecting:
+			return "RemLink：重连中…"
+		case base.StatusError:
+			return "RemLink：连接失败"
+		case base.StatusIdle, base.StatusDisconnected:
+			return "RemLink：未连接"
+		}
+	}
+	return ""
 }

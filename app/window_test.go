@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"remlink-client/base"
 )
 
 func TestWebViewCacheClearOnStart(t *testing.T) {
@@ -44,5 +46,27 @@ func TestWebViewCacheClearOnStart(t *testing.T) {
 	clearWebViewCacheOnStart()
 	if got := webviewUserDataPath(); got != dir {
 		t.Fatalf("清理后数据目录应可重建: %s", got)
+	}
+}
+
+func TestTrayTooltipFollowsStatus(t *testing.T) {
+	cases := []struct {
+		e    base.Event
+		want string
+	}{
+		{base.Event{Kind: "status", Status: base.StatusIdle}, "RemLink：未连接"},
+		{base.Event{Kind: "status", Status: base.StatusConnecting}, "RemLink：连接中…"},
+		{base.Event{Kind: "status", Status: base.StatusNeedAuth}, "RemLink：等待认证…"},
+		{base.Event{Kind: "status", Status: base.StatusConnected}, "RemLink：已连接 https://vpn.example.com:443"},
+		{base.Event{Kind: "status", Status: base.StatusReconnecting}, "RemLink：重连中…"},
+		{base.Event{Kind: "status", Status: base.StatusError}, "RemLink：连接失败"},
+		{base.Event{Kind: "status", Status: base.StatusDisconnected}, "RemLink：未连接"},
+		{base.Event{Kind: "error", Message: "boom"}, "RemLink：连接失败"},
+		{base.Event{Kind: "stats"}, ""},
+	}
+	for _, c := range cases {
+		if got := trayTooltip(c.e, "https://vpn.example.com:443"); got != c.want {
+			t.Fatalf("%s/%s: got %q want %q", c.e.Kind, c.e.Status, got, c.want)
+		}
 	}
 }
