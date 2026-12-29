@@ -25,7 +25,28 @@ const sampleProfile = `<?xml version="1.0" encoding="UTF-8"?>
 
 func TestProfileManifestParsing(t *testing.T) {
 	var dtd DTD
-	data := `<config-auth type="complete"><config><vpn-profile-manifest><vpn rev="1.0"><file type="profile" service-type="user"><uri>/profile.xml</uri><hash type="sha1">abc123</hash></file></vpn></vpn-profile-manifest></config></config-auth>`
+	data := `<?xml version="1.0" encoding="UTF-8"?>
+<config-auth client="vpn" type="complete" aggregate-auth-version="2">
+    <session-id>1</session-id>
+    <session-token>1@abc</session-token>
+    <auth id="success">
+        <banner></banner>
+        <message id="0" param1="" param2=""></message>
+    </auth>
+    <capabilities><crypto-supported>ssl-dhe</crypto-supported></capabilities>
+    <config client="vpn" type="private">
+        <vpn-base-config><server-cert-hash>deadbeef</server-cert-hash></vpn-base-config>
+        <opaque is-for="vpn-client"></opaque>
+        <vpn-profile-manifest>
+            <vpn rev="1.0">
+                <file type="profile" service-type="user">
+                    <uri>/profile.xml</uri>
+                    <hash type="sha1">abc123</hash>
+                </file>
+            </vpn>
+        </vpn-profile-manifest>
+    </config>
+</config-auth>`
 	if err := xml.Unmarshal([]byte(data), &dtd); err != nil {
 		t.Fatal(err)
 	}
