@@ -5,106 +5,98 @@
       <AuthCard />
     </div>
 
-    <!-- ── 已连接：身份概览 + 环形仪表盘 + 详情 ── -->
+    <!-- ── 已连接：欢迎卡片 + 流量/详情 ── -->
     <div v-else-if="conn.connected" class="dash">
-      <div v-if="portal.me" class="identity-bar">
-        <div class="id-greeting">
-          <span class="id-wave">👋</span>
-          你好，{{ portal.me.name || portal.me.username }}<span v-if="portal.me.username" class="id-username">({{
-            portal.me.username }})</span>
+      <div class="identity-bar">
+        <div class="id-main">
+          <div class="id-greeting">
+            <span class="id-wave">👋</span>
+            你好，{{ portal.me?.name || portal.me?.username || "用户" }}<span v-if="portal.me?.username"
+              class="id-username">（{{ portal.me.username }}）</span>
+            <span class="id-live"><i></i>已连接</span>
+          </div>
+          <div class="id-meta">
+            <span class="id-status" :class="statusOk ? 'ok' : 'bad'">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M8 12.5l2.5 2.5L16 9.5" />
+              </svg>
+              {{ statusOk ? "账号正常" : "账号异常" }}
+            </span>
+            <span class="id-dot">·</span>
+            <span class="id-meta-item">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              {{ expiryText }}
+            </span>
+            <span class="id-dot">·</span>
+            <span class="id-meta-item">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20a7 7 0 0 1 14 0" />
+              </svg>
+              {{ authLabel }}
+            </span>
+          </div>
         </div>
-        <div class="id-meta">
-          <span class="id-status" :class="statusOk ? 'ok' : 'bad'">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M8 12.5l2.5 2.5L16 9.5" />
-            </svg>
-            {{ statusOk ? "账号正常" : "账号异常" }}
-          </span>
-          <span class="id-dot">·</span>
-          <span class="id-meta-item">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-            {{ expiryText }}
-          </span>
-          <span class="id-dot">·</span>
-          <span class="id-meta-item">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="8" r="3.5" />
-              <path d="M5 20a7 7 0 0 1 14 0" />
-            </svg>
-            {{ authLabel }}
-          </span>
+        <div class="id-stats">
+          <div class="id-stat"
+            :title="'累计下行 ' + fmtTraffic(stats?.rx_bytes) + ' · 累计上行 ' + fmtTraffic(stats?.tx_bytes)">
+            <span>累计流量</span><strong>{{ fmtTraffic(totalBytes) }}</strong>
+          </div>
+          <div class="id-stat"><span>连接时长</span><strong>{{ fmtDuration(conn.duration) }}</strong></div>
         </div>
-        <div v-if="(portal.me.groups || []).length" class="id-groups">
-          <span v-for="g in portal.me.groups" :key="g" class="id-group">{{ g }}</span>
-        </div>
+        <svg class="id-wave-deco" viewBox="0 0 180 70" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 60 C50 56 70 30 110 34 S155 12 180 4 L180 70 L0 70Z" fill="var(--deco-wave-soft)" />
+        </svg>
       </div>
 
       <div class="dash-grid">
-        <!-- 左：实时流量 -->
         <div class="gauge-card">
-          <div class="gauge-head">
-            <span class="gauge-title">实时流量</span>
-            <span class="g-pill"><i class="g-dot"></i>已连接</span>
+          <div class="card-head">
+            <span class="card-title">实时流量</span>
+            <span class="live-tag">实时更新</span>
+            <span class="legend"><i class="leg-dot up"></i>上行<i class="leg-dot down"></i>下行</span>
           </div>
-          <div class="rate-hero">
-            <div class="g-rate">{{ peakRate }}</div>
-            <div class="g-rate-sub">实时总速率</div>
-          </div>
-          <div class="bars">
-            <div class="bar-item">
-              <div class="bar-top">
-                <span class="bar-name"><i class="g-leg-dot down"></i>下行</span>
-                <span class="bar-val">{{ fmtRate(downRate) }}</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill down" :style="{ width: downPct + '%' }"></div>
-              </div>
+          <RateChart :history="conn.rateHistory" />
+          <div class="rate-cards">
+            <div class="rate-card">
+              <span class="rc-ico up">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 19V5M6 11l6-6 6 6" />
+                </svg>
+              </span>
+              <span class="rc-text"><strong>{{ fmtRate(conn.txRate) }}</strong><small>上行速度</small></span>
             </div>
-            <div class="bar-item">
-              <div class="bar-top">
-                <span class="bar-name"><i class="g-leg-dot up"></i>上行</span>
-                <span class="bar-val">{{ fmtRate(upRate) }}</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill up" :style="{ width: upPct + '%' }"></div>
-              </div>
-            </div>
-          </div>
-          <div class="total-row">
-            <div class="total-item">
-              <div class="total-val">{{ fmtTraffic(stats?.rx_bytes) }}</div>
-              <div class="total-label">累计下行</div>
-            </div>
-            <div class="total-item">
-              <div class="total-val">{{ fmtTraffic(stats?.tx_bytes) }}</div>
-              <div class="total-label">累计上行</div>
-            </div>
-            <div class="total-item">
-              <div class="total-val">{{ fmtDuration(conn.duration) }}</div>
-              <div class="total-label">已连接</div>
+            <div class="rate-card">
+              <span class="rc-ico down">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 5v14M6 13l6 6 6-6" />
+                </svg>
+              </span>
+              <span class="rc-text"><strong>{{ fmtRate(conn.rxRate) }}</strong><small>下行速度</small></span>
             </div>
           </div>
         </div>
 
-        <!-- 右：连接详情 -->
         <div class="detail-panel">
-          <div class="rl-panel-head">
-            <div class="rl-panel-title">
-              <span class="rl-panel-ico"><svg viewBox="0 0 24 24" width="15" height="15" fill="none"
-                  stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <div class="card-head">
+            <span class="card-title">
+              <span class="dp-ico"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                  stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="4" width="18" height="16" rx="2" />
                   <path d="M7 9h.01M7 13h.01M7 17h.01M12 9h5M12 13h5M12 17h5" />
                 </svg></span>
               连接详情
-            </div>
-            <span v-if="currentPolicyName" class="rl-count">{{ currentPolicyName }}</span>
+            </span>
+            <span v-if="currentPolicyName" class="dp-tag">{{ currentPolicyName }}</span>
           </div>
           <div class="detail-list">
             <div class="detail-row" v-if="tunnel?.ipv4">
@@ -125,7 +117,7 @@
               <span class="detail-k">数据通道</span>
               <span class="detail-v chan-v">
                 <span class="chan-badge">{{ stats.channel }}</span>
-                <span v-if="stats.cipher" class="chan-cipher">{{ stats.cipher }}</span>
+                <span v-if="stats.cipher" class="chan-cipher" :title="stats.cipher">{{ stats.cipher }}</span>
               </span>
             </div>
             <div class="detail-row">
@@ -140,14 +132,16 @@
         </div>
       </div>
 
-      <button class="disconnect-btn" @click="conn.disconnect()">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3v8" />
-          <path d="M6.3 6.3a8 8 0 1 0 11.4 0" />
-        </svg>
-        断开连接
-      </button>
+      <div class="status-bar">
+        <button class="disconnect-btn" @click="conn.disconnect()">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v8" />
+            <path d="M6.3 6.3a8 8 0 1 0 11.4 0" />
+          </svg>
+          断开连接
+        </button>
+      </div>
     </div>
 
     <!-- ── 连接中：旋转光环 ── -->
@@ -164,29 +158,39 @@
       <button class="cancel-btn" @click="conn.disconnect()">取消</button>
     </div>
 
-    <!-- ── 未连接：电源按钮主视觉 ── -->
-    <ConnectCard v-else />
+    <!-- ── 未连接：连接主视觉 ── -->
+    <ConnectCard v-else :kill-switch="killSwitch" :version="version" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { ClientService } from "../api/client";
 import { useConnectionStore } from "../stores/connection";
 import { useAuthStore } from "../stores/auth";
 import { usePortalStore } from "../stores/portal";
 import { usePolicyStore } from "../stores/policy";
 import ConnectCard from "../components/ConnectCard.vue";
 import AuthCard from "../components/AuthCard.vue";
+import RateChart from "../components/RateChart.vue";
 
 const conn = useConnectionStore();
 const auth = useAuthStore();
 const portal = usePortalStore();
 const policyStore = usePolicyStore();
 const stats = computed(() => conn.stats);
+const totalBytes = computed(() => (stats.value?.rx_bytes ?? 0) + (stats.value?.tx_bytes ?? 0));
 const tunnel = computed(() => conn.tunnel);
 const dnsList = computed(() => tunnel.value?.dns || []);
 const currentPolicyName = computed(() => policyStore.policy?.policy_name || portal.currentPolicyName || "");
 const currentGroup = computed(() => policyStore.policy?.group || portal.currentGroup || "");
+const killSwitch = ref(false);
+const version = ref("");
+
+async function loadStatus() {
+  try { killSwitch.value = await ClientService.GetKillSwitch(); } catch { /* 忽略 */ }
+  try { version.value = String((await ClientService.Brand()).version || ""); } catch { /* 忽略 */ }
+}
 
 const statusOk = computed(() => {
   const s = portal.me?.status;
@@ -210,13 +214,6 @@ const connectingText = computed(() => {
   }
 });
 
-const RATE_MAX = 25 * 1024 * 1024;
-const downRate = computed(() => conn.rxRate);
-const upRate = computed(() => conn.txRate);
-const peakRate = computed(() => fmtRate(Math.max(downRate.value, upRate.value)));
-const downPct = computed(() => Math.min(100, (downRate.value / RATE_MAX) * 100));
-const upPct = computed(() => Math.min(100, (upRate.value / RATE_MAX) * 100));
-
 function fmtRate(n: number | undefined): string {
   const v = n ?? 0;
   if (v >= 1024 * 1024) return (v / 1024 / 1024).toFixed(1) + " MB/s";
@@ -227,354 +224,342 @@ function fmtTraffic(n: number | undefined): string {
   const v = n ?? 0;
   if (v >= 1024 * 1024 * 1024) return (v / 1024 / 1024 / 1024).toFixed(2) + " GB";
   if (v >= 1024 * 1024) return (v / 1024 / 1024).toFixed(1) + " MB";
-  if (v >= 1024) return (v / 1024).toFixed(0) + " KB";
-  return v + " B";
+  if (v >= 1024) return (v / 1024).toFixed(1) + " KB";
+  return Math.round(v) + " B";
 }
 function fmtDuration(s: number): string {
-  if (!s) return "0s";
+  if (!s) return "00:00:00";
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
-  if (h) return `${h}h ${m}m`;
-  if (m) return `${m}m ${sec}s`;
-  return `${sec}s`;
+  return [h, m, sec].map((v) => String(v).padStart(2, "0")).join(":");
 }
 function formatTime(raw: unknown): string {
   if (!raw) return "永久";
   const ms = Date.parse(String(raw));
   return Number.isFinite(ms) ? new Date(ms).toLocaleDateString() : "永久";
 }
+
+onMounted(loadStatus);
+watch(() => conn.status, loadStatus);
 </script>
 
 <style scoped>
 .overview {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-}
-
-.overview::before,
-.overview::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-}
-
-.overview::before {
-  background-image:
-    linear-gradient(var(--canvas-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
-  background-size: 32px 32px;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 8%, transparent 72%);
-  mask-image: radial-gradient(ellipse at 50% 45%, #000 8%, transparent 72%);
-}
-
-.overview::after {
-  background: radial-gradient(ellipse 60% 50% at 50% 45%, var(--canvas-glow) 0%, transparent 72%);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 24px;
 }
 
 .hero-center {
-  width: 100%;
+  position: relative;
+  z-index: 1;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 12px 0 24px;
+  min-height: 100%;
 }
 
 /* ── 已连接仪表盘 ── */
 .dash {
-  max-width: 900px;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 4px 0;
-}
-
-.dash-grid {
-  display: grid;
-  grid-template-columns: 270px 1fr;
-  gap: 16px;
-  align-items: stretch;
+  gap: 12px;
 }
 
 .identity-bar {
-  padding: 16px 22px;
-  border-radius: 12px;
-  background: var(--banner-bg);
-  color: #fff;
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: 14px;
+  border: 1px solid rgba(140, 180, 240, 0.18);
+  background: var(--banner-bg);
+  box-shadow: var(--glass-shadow);
+  color: #fff;
   overflow: hidden;
 }
 
 .identity-bar::after {
   content: "";
   position: absolute;
-  width: 280px;
-  height: 280px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.03);
-  right: -60px;
-  top: -80px;
+  inset: 0;
+  background: radial-gradient(ellipse 65% 130% at 100% 100%, var(--sidebar-glow) 0%, transparent 72%);
+  opacity: 0.5;
+  pointer-events: none;
 }
 
-.id-greeting {
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.3;
+.id-main,
+.id-stats {
   position: relative;
   z-index: 1;
 }
 
+.id-greeting {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
 .id-wave {
-  margin-right: 4px;
+  margin-right: 2px;
 }
 
 .id-username {
+  font-size: 14px;
   font-weight: 500;
-  opacity: 0.9;
+  opacity: 0.85;
+}
+
+.id-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(53, 214, 139, 0.16);
+  color: #7ff0b4;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.id-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #35d68b;
 }
 
 .id-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.88);
-  position: relative;
-  z-index: 1;
+  gap: 7px;
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .id-status,
 .id-meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .id-status.ok {
-  color: #95d475;
+  color: #7ff0b4;
 }
 
 .id-status.bad {
-  color: #f98989;
+  color: #ff9a9a;
 }
 
 .id-dot {
   opacity: 0.45;
 }
 
-.id-groups {
+.id-stats {
   display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 10px;
-  position: relative;
-  z-index: 1;
+  margin-left: auto;
 }
 
-.id-group {
-  font-size: 11.5px;
-  font-weight: 500;
-  padding: 3px 10px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #1b3a6b;
+.id-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-/* ── 左：实时流量 ── */
+.id-stat span {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.7);
+  white-space: nowrap;
+}
+
+.id-stat strong {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.id-wave-deco {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 180px;
+  height: 60px;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.dash-grid {
+  flex: 1;
+  min-height: 0;
+  max-height: 360px;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.gauge-card,
+.detail-panel {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 14px;
+  border: var(--glass-border);
+  background: var(--glass-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+}
+
 .gauge-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
 }
 
-.gauge-head {
+.card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
 }
 
-.gauge-title {
-  font-size: 14px;
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-.g-pill {
+.card-title {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--success-bg);
-  color: var(--color-success);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.g-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-success);
-  box-shadow: 0 0 7px var(--glow-success);
-  animation: pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes pulse {
-
-  0%,
-  100% {
-    opacity: 1
-  }
-
-  50% {
-    opacity: 0.45
-  }
-}
-
-.rate-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 14px 0 8px;
-}
-
-.g-rate {
-  font-size: 28px;
-  font-weight: 800;
-  color: var(--text-primary);
-  letter-spacing: -0.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.g-rate-sub {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.bars {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-}
-
-.bar-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 5px;
-}
-
-.bar-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.bar-val {
-  font-size: 12px;
-  color: var(--text-primary);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.g-leg-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 3px;
-}
-
-.g-leg-dot.down {
-  background: #38bdf8;
-}
-
-.g-leg-dot.up {
-  background: #a78bfa;
-}
-
-.bar-track {
-  height: 7px;
-  border-radius: 999px;
-  background: var(--border-color-light);
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.5s ease;
-}
-
-.bar-fill.down {
-  background: linear-gradient(90deg, #38bdf8, #409EFF);
-}
-
-.bar-fill.up {
-  background: linear-gradient(90deg, #a78bfa, #c084fc);
-}
-
-.total-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  width: 100%;
-}
-
-.total-item {
-  background: var(--bg-card);
-  border: var(--tile-border);
-  border-radius: 8px;
-  padding: 9px 4px;
-  text-align: center;
-}
-
-.total-val {
+  gap: 8px;
   font-size: 14px;
   font-weight: 700;
   color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
 }
 
-.total-label {
+.live-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--state-green-bg);
+  color: var(--connected-green);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
   font-size: 10.5px;
   color: var(--text-secondary);
-  margin-top: 3px;
 }
 
-/* ── 右：连接详情 ── */
+.leg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.leg-dot.up {
+  background: #409EFF;
+}
+
+.leg-dot.down {
+  background: #22c55e;
+  margin-left: 5px;
+}
+
+.rate-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rate-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--state-blue-bg);
+}
+
+.rc-ico {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(64, 158, 255, 0.18);
+  color: var(--color-primary);
+}
+
+.rc-ico.down {
+  background: rgba(34, 197, 94, 0.18);
+  color: var(--connected-green);
+}
+
+.rc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rc-text strong {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rc-text small {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+/* ── 连接详情 ── */
 .detail-panel {
   display: flex;
   flex-direction: column;
-  padding: 16px 20px 18px;
-  border-radius: 12px;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
 }
 
-.detail-panel .rl-panel-head {
-  padding-bottom: 12px;
-  margin-bottom: 0;
+.dp-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  background: linear-gradient(145deg, #4aa0ff, #2f74e6);
+  color: #fff;
+}
+
+.dp-tag {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--state-blue-bg);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .detail-list {
@@ -582,15 +567,16 @@ function formatTime(raw: unknown): string {
   display: flex;
   flex-direction: column;
   justify-content: space-evenly;
+  margin-top: 6px;
 }
 
 .detail-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 11px 2px;
-  border-bottom: 1px solid var(--panel-divider);
+  gap: 6px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--glass-line);
 }
 
 .detail-row:last-child {
@@ -598,13 +584,13 @@ function formatTime(raw: unknown): string {
 }
 
 .detail-k {
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--text-secondary);
   flex: none;
 }
 
 .detail-v {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-primary);
   font-weight: 500;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -617,15 +603,14 @@ function formatTime(raw: unknown): string {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 5px;
 }
 
 .dns-item {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-primary);
-  background: var(--bg-card);
-  border: var(--tile-border);
-  padding: 2px 8px;
+  background: var(--state-blue-bg);
+  padding: 2px 7px;
   border-radius: 6px;
 }
 
@@ -633,53 +618,56 @@ function formatTime(raw: unknown): string {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 
 .chan-badge {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 600;
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 650;
   color: var(--color-primary);
-  background: var(--color-primary-bg);
-  padding: 2px 8px;
-  border-radius: 6px;
 }
 
 .chan-cipher {
-  font-size: 11px;
+  flex: none;
+  font-size: 10px;
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+/* ── 底部操作 ── */
+.status-bar {
+  display: flex;
+  justify-content: center;
+  padding: 2px;
 }
 
 .disconnect-btn {
-  align-self: center;
-  padding: 8px 22px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  flex: none;
+  padding: 9px 16px;
+  border: none;
+  border-radius: 10px;
   background: var(--danger-bg);
   color: var(--color-danger);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 650;
   cursor: pointer;
-  transition: all var(--transition-fast);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
+  gap: 6px;
+  transition: filter var(--transition-fast);
 }
 
 .disconnect-btn:hover {
-  border-color: var(--color-danger);
   filter: brightness(0.96);
 }
 
 /* ── 连接中动画 ── */
 .spin-ring {
   position: relative;
-  width: 160px;
-  height: 160px;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -691,7 +679,7 @@ function formatTime(raw: unknown): string {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid var(--ring-track);
+  border: 3px solid var(--state-blue-bg);
   border-top-color: var(--color-primary);
   animation: spin 1s linear infinite;
 }
@@ -722,10 +710,10 @@ function formatTime(raw: unknown): string {
 .cancel-btn {
   margin-top: 18px;
   padding: 7px 20px;
-  border: var(--card-border);
+  border: var(--glass-border);
   color: var(--text-regular);
   border-radius: 8px;
-  background: var(--bg-card);
+  background: var(--glass-card);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;

@@ -18,6 +18,7 @@ export const useConnectionStore = defineStore("connection", () => {
   const error = ref("");
   const rxRate = ref(0); // 实时下行速率（字节/秒，由两次采样差计算）
   const txRate = ref(0); // 实时上行速率
+  const rateHistory = ref<Array<{ rx: number; tx: number }>>([]);
 
   const connectedAt = ref(0);
   const tick = ref(0); // 每秒自增，驱动时长重算
@@ -54,6 +55,7 @@ export const useConnectionStore = defineStore("connection", () => {
         stats.value = null;
         rxRate.value = 0;
         txRate.value = 0;
+        rateHistory.value = [];
         useWebAppsStore().clear();
       }
     }
@@ -114,6 +116,7 @@ export const useConnectionStore = defineStore("connection", () => {
       stats.value = null;
       rxRate.value = 0;
       txRate.value = 0;
+      rateHistory.value = [];
       lastStatsAt = 0;
       return;
     }
@@ -134,6 +137,8 @@ export const useConnectionStore = defineStore("connection", () => {
         rxRate.value = dr > 0 ? Math.round(dr / dt) : 0;
         txRate.value = ur > 0 ? Math.round(ur / dt) : 0;
       }
+      rateHistory.value.push({ rx: rxRate.value, tx: txRate.value });
+      if (rateHistory.value.length > 60) rateHistory.value.shift();
     } catch (e) {
       console.warn("[remlink] GetStats:", cleanError(e));
     } finally {
@@ -151,6 +156,7 @@ export const useConnectionStore = defineStore("connection", () => {
     error,
     rxRate,
     txRate,
+    rateHistory,
     connected,
     busy,
     duration,

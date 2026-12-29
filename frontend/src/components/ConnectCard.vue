@@ -1,14 +1,13 @@
 <template>
   <div class="connect-view">
-    <div class="orb" :class="{ live: !!selected }">
-      <div class="orb-halo"></div>
-      <svg class="orb-ring" viewBox="0 0 200 200" aria-hidden="true">
-        <circle class="ring-track" cx="100" cy="100" r="92" />
-        <circle class="ring-arc" cx="100" cy="100" r="92" />
-      </svg>
-      <button class="orb-btn" :class="{ live: !!selected }" :title="selected ? '连接 ' + selected : '新增服务器'"
-        @click="onPower">
-        <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2"
+    <div class="hero-head">
+      <h1 class="hero-title">准备连接</h1>
+      <p class="hero-sub">点击下方按钮，建立安全的 VPN 隧道</p>
+    </div>
+
+    <div class="power">
+      <button class="power-btn" :title="selected ? '连接 ' + selected : '新增服务器'" @click="onPower">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.1"
           stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 2.5v8" />
           <path d="M6.4 6.6a8 8 0 1 0 11.2 0" />
@@ -16,30 +15,28 @@
       </button>
     </div>
 
-    <div class="stage-title">{{ selected ? "准备连接" : "添加第一个网关" }}</div>
-    <div class="stage-sub">{{ selected ? "点击上方按钮建立安全隧道" : "输入服务端地址后即可开始接入" }}</div>
-
-    <div ref="menuWrap" class="server-bar-wrap">
-      <button class="server-bar" @click="menuOpen = !menuOpen">
-        <span class="srv-ico">
-          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"
+    <div ref="menuWrap" class="gateway-wrap">
+      <button class="gateway-card" @click="menuOpen = !menuOpen">
+        <span class="gw-ico">
+          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"
             stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="6" rx="1.5" />
             <rect x="2.5" y="11.5" width="15" height="5" rx="1.5" />
             <path d="M5.5 6.5h.01M5.5 14h.01" />
           </svg>
         </span>
-        <span class="srv-text">
-          <span class="srv-name">{{ currentName }}</span>
-          <span class="srv-addr mono">{{ currentAddr }}</span>
+        <span class="gw-text">
+          <span class="gw-name" :class="{ mono: !hasAlias }">{{ currentName }}</span>
+          <span class="gw-state"><i class="gw-dot" :class="latency === -1 ? 'bad' : latency === null ? '' : 'ok'"></i>{{
+            stateText }}</span>
         </span>
-        <svg class="srv-chevron" :class="{ up: menuOpen }" viewBox="0 0 20 20" width="16" height="16" fill="none"
-          stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="gw-chevron" :class="{ up: menuOpen }" viewBox="0 0 20 20" width="18" height="18" fill="none"
+          stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <path d="M5 8l5 5 5-5" />
         </svg>
       </button>
-      <button class="srv-add" title="新增服务器" @click="openAdd">
-        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+      <button class="gw-add" title="新增服务器" @click="openAdd">
+        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round">
           <path d="M10 4v12M4 10h12" />
         </svg>
@@ -67,19 +64,41 @@
       </div>
     </div>
 
-    <div class="meta-chips">
-      <span class="mchip">网关 {{ servers.servers.length }}</span>
-      <span class="mchip">断网保护 {{ killSwitch ? "开启" : "关闭" }}</span>
-      <span v-if="version" class="mchip">v{{ version }}</span>
+    <div class="status-chips">
+      <span class="schip" :class="gatewayOk ? 'ok' : 'neutral'">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 4 5.5v6c0 5 3.4 8.4 8 10.5 4.6-2.1 8-5.5 8-10.5v-6L12 2Z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+        {{ gatewayText }}
+      </span>
+      <span class="schip neutral">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 4 5.5v6c0 5 3.4 8.4 8 10.5 4.6-2.1 8-5.5 8-10.5v-6L12 2Z" />
+        </svg>
+        断网保护 {{ killSwitch ? "开启" : "关闭" }}
+      </span>
+      <span v-if="version" class="schip neutral">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" />
+        </svg>
+        v{{ version }}
+      </span>
     </div>
 
     <button v-if="hasSavedForSelected" class="other-account" @click="onOtherAccount">用其他账号登录</button>
     <n-alert v-if="conn.error" class="err-alert" type="error" :title="conn.error" closable @close="conn.error = ''" />
 
-    <n-modal v-model:show="addOpen" preset="card" title="新增服务器" class="add-modal"
+    <n-modal v-model:show="addOpen" preset="card" class="add-modal"
       :style="{ width: 'min(400px, 92vw)' }">
-      <label class="field-label">网关地址</label>
+      <label class="field-label">服务器地址</label>
       <n-input v-model:value="newAddr" size="large" placeholder="vpn.example.com:443" @keyup.enter="submitAdd" />
+      <label class="field-label field-gap">别名（可选）</label>
+      <n-input v-model:value="newName" size="large" placeholder="例如：公司主网关" @keyup.enter="submitAdd" />
       <div class="modal-actions">
         <n-button @click="addOpen = false">取消</n-button>
         <n-button type="primary" :disabled="!newAddr.trim()" :loading="adding" @click="submitAdd">
@@ -92,22 +111,25 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, computed, watch } from "vue";
-import { NInput, NButton, NAlert, NModal } from "naive-ui";
-import { ClientService } from "../api/client";
+import { NInput, NButton, NAlert, NModal, useMessage } from "naive-ui";
+import { ClientService, cleanError } from "../api/client";
 import { useConnectionStore } from "../stores/connection";
 import { useServersStore } from "../stores/servers";
 
+defineProps<{ killSwitch: boolean; version: string }>();
+
 const conn = useConnectionStore();
 const servers = useServersStore();
+const message = useMessage();
 const selected = ref("");
 const addOpen = ref(false);
 const menuOpen = ref(false);
 const menuWrap = ref<HTMLElement | null>(null);
 const newAddr = ref("");
+const newName = ref("");
 const adding = ref(false);
-const killSwitch = ref(false);
-const version = ref("");
 const savedServers = ref<string[]>([]);
+const latency = ref<number | null>(null);
 
 function bare(host: string): string {
   return (host || "").replace(/^https?:\/\//, "");
@@ -122,17 +144,38 @@ async function loadSaved() {
   }
 }
 
-async function loadMeta() {
-  try { killSwitch.value = await ClientService.GetKillSwitch(); } catch { /* 忽略 */ }
-  try { version.value = String((await ClientService.Brand()).version || ""); } catch { /* 忽略 */ }
+async function probe() {
+  const host = selected.value;
+  if (!host) {
+    latency.value = null;
+    return;
+  }
+  latency.value = null;
+  try {
+    const r = await ClientService.MeasureLatency([host]);
+    const ms = r?.[host];
+    latency.value = typeof ms === "number" && ms >= 0 ? ms : -1;
+  } catch {
+    latency.value = -1;
+  }
 }
 
 const hasSavedForSelected = computed(() => !!selected.value && savedServers.value.includes(selected.value));
-const currentName = computed(() => {
-  const s = servers.servers.find((x) => x.host === selected.value);
-  return s?.name || (selected.value ? bare(selected.value) : "选择网关");
-});
+const currentServer = computed(() => servers.servers.find((s) => s.host === selected.value));
 const currentAddr = computed(() => selected.value ? bare(selected.value) : "尚未添加网关");
+const currentName = computed(() => currentServer.value?.name || currentAddr.value);
+const hasAlias = computed(() => !!currentServer.value?.name);
+const gatewayOk = computed(() => latency.value !== null && latency.value >= 0);
+const gatewayText = computed(() => {
+  if (!selected.value) return "暂无网关";
+  if (latency.value === null) return "检测中";
+  return latency.value >= 0 ? "网关正常" : "网关异常";
+});
+const stateText = computed(() => {
+  if (!selected.value) return "尚未添加网关";
+  if (latency.value === null) return "正在探测";
+  return latency.value >= 0 ? `在线 · 延迟 ${latency.value} ms` : "网关不可达";
+});
 
 watch(
   () => [servers.last, servers.servers] as const,
@@ -143,6 +186,7 @@ watch(
   },
   { immediate: true },
 );
+watch(selected, probe, { immediate: true });
 
 function onPower() {
   if (selected.value) {
@@ -166,6 +210,7 @@ function pick(host: string) {
 function openAdd() {
   menuOpen.value = false;
   newAddr.value = "";
+  newName.value = "";
   addOpen.value = true;
 }
 
@@ -180,10 +225,13 @@ async function submitAdd() {
   if (!raw) return;
   adding.value = true;
   try {
+    await ClientService.AddServer(raw, newName.value.trim());
     if (await conn.connect(raw)) {
       addOpen.value = false;
       await servers.load();
     }
+  } catch (e) {
+    message.error(cleanError(e));
   } finally {
     adding.value = false;
   }
@@ -191,7 +239,6 @@ async function submitAdd() {
 
 onMounted(() => {
   void loadSaved();
-  void loadMeta();
   document.addEventListener("click", onDocClick);
 });
 onUnmounted(() => document.removeEventListener("click", onDocClick));
@@ -199,167 +246,133 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
 
 <style scoped>
 .connect-view {
+  position: relative;
+  z-index: 1;
+  flex: 1;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 0 24px;
+  justify-content: center;
+  padding: 4px 0 8px;
 }
 
-/* ── 中心环形按钮 ── */
-.orb {
-  position: relative;
-  width: 200px;
-  height: 200px;
-  display: grid;
-  place-items: center;
-  margin-bottom: 20px;
+.hero-head {
+  width: min(520px, 100%);
 }
 
-.orb-halo {
-  position: absolute;
-  width: 190px;
-  height: 190px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--canvas-glow) 0%, transparent 68%);
-  filter: blur(18px);
-  opacity: 0.6;
-  transition: opacity var(--transition-normal), transform var(--transition-normal);
-}
-
-.orb.live .orb-halo {
-  opacity: 1;
-  animation: breathe 3.6s ease-in-out infinite;
-}
-
-@keyframes breathe {
-  0%, 100% { transform: scale(1); opacity: 0.7; }
-  50% { transform: scale(1.08); opacity: 1; }
-}
-
-.orb-ring {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-  overflow: visible;
-}
-
-.ring-track,
-.ring-arc {
-  fill: none;
-  stroke-width: 2;
-}
-
-.ring-track {
-  stroke: var(--ring-track);
-}
-
-.ring-arc {
-  stroke: var(--color-primary);
-  stroke-linecap: round;
-  stroke-dasharray: 190 578;
-  opacity: 0.35;
-  transition: opacity var(--transition-normal), stroke-dasharray var(--transition-normal);
-}
-
-.orb.live .ring-arc {
-  opacity: 0.9;
-  stroke-dasharray: 420 578;
-  animation: ring-rotate 9s linear infinite;
-}
-
-@keyframes ring-rotate {
-  from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: -578; }
-}
-
-.orb-btn {
-  position: relative;
-  width: 132px;
-  height: 132px;
-  border-radius: 50%;
-  border: 1px solid var(--panel-border);
-  background: linear-gradient(160deg, var(--bg-card) 0%, var(--color-primary-bg) 100%);
-  color: var(--text-secondary);
-  box-shadow: 0 12px 40px var(--glow-primary), inset 0 0 0 8px var(--bg-main);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast), color var(--transition-fast);
-}
-
-.orb-btn.live {
-  color: var(--color-primary);
-}
-
-.orb-btn:hover {
-  transform: translateY(-3px) scale(1.03);
-  box-shadow: 0 18px 52px var(--glow-primary), inset 0 0 0 8px var(--bg-main);
-}
-
-.orb-btn:active {
-  transform: scale(0.97);
-}
-
-.stage-title {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
+.hero-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
   color: var(--text-primary);
 }
 
-.stage-sub {
-  margin-top: 6px;
-  font-size: 12.5px;
+.hero-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 
-/* ── 服务器条 ── */
-.server-bar-wrap {
+/* ── 连接按钮 ── */
+.power {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+  margin: 4px 0 10px;
+}
+
+.power::before,
+.power::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.power::before {
+  inset: 0;
+  border: 1px solid var(--hero-ring);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.power::after {
+  inset: 10px;
+  border: 1px solid var(--hero-ring);
+  box-shadow: 0 8px 24px rgba(40, 100, 210, 0.14);
+}
+
+.power-btn {
+  position: relative;
+  z-index: 1;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: none;
+  background: var(--hero-blue);
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(30, 100, 220, 0.36), inset 0 2px 0 rgba(255, 255, 255, 0.3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: filter var(--transition-fast), transform var(--transition-fast);
+}
+
+.power-btn:hover {
+  filter: brightness(1.07);
+}
+
+.power-btn:active {
+  transform: scale(0.97);
+}
+
+/* ── 网关卡 ── */
+.gateway-wrap {
   position: relative;
   display: flex;
   align-items: stretch;
   gap: 8px;
-  width: min(380px, 100%);
-  margin-top: 28px;
+  width: min(400px, 100%);
 }
 
-.server-bar {
+.gateway-card {
   flex: 1;
   min-width: 0;
-  height: 64px;
+  height: 52px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 0 14px;
-  border: var(--card-border);
-  border-radius: 14px;
-  background: var(--bg-card);
-  box-shadow: var(--card-shadow);
+  border: var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
   cursor: pointer;
   text-align: left;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition: box-shadow var(--transition-fast);
 }
 
-.server-bar:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--card-shadow-hover);
+.gateway-card:hover {
+  box-shadow: 0 12px 30px rgba(38, 80, 150, 0.14);
 }
 
-.srv-ico {
+.gw-ico {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
-  background: var(--color-primary-bg);
-  color: var(--color-primary);
+  background: linear-gradient(145deg, #4aa0ff, #2f74e6);
+  color: #fff;
 }
 
-.srv-text {
+.gw-text {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -367,53 +380,69 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
   gap: 3px;
 }
 
-.srv-name {
-  font-size: 14px;
-  font-weight: 650;
+.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+.gw-name {
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.mono {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-}
-
-.srv-addr {
+.gw-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11.5px;
   color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.srv-chevron {
+.gw-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-placeholder);
+}
+
+.gw-dot.ok {
+  background: var(--connected-green);
+}
+
+.gw-dot.bad {
+  background: var(--color-danger);
+}
+
+.gw-chevron {
   flex: none;
   color: var(--text-secondary);
   transition: transform var(--transition-fast);
 }
 
-.srv-chevron.up {
+.gw-chevron.up {
   transform: rotate(180deg);
 }
 
-.srv-add {
+.gw-add {
   flex: none;
   width: 44px;
-  border: var(--card-border);
+  border: var(--glass-border);
   border-radius: 12px;
-  background: var(--bg-card);
+  background: var(--glass-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
   color: var(--text-regular);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.srv-add:hover {
+.gw-add:hover {
   color: var(--color-primary);
-  border-color: var(--color-primary);
 }
 
 .server-menu {
@@ -423,11 +452,13 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
   right: 52px;
   z-index: 20;
   padding: 8px;
-  border: var(--card-border);
-  border-radius: 14px;
-  background: var(--bg-card);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
-  max-height: 280px;
+  border-radius: 12px;
+  border: var(--glass-border);
+  background: var(--glass-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  max-height: 240px;
   overflow-y: auto;
 }
 
@@ -435,11 +466,11 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px 10px;
+  padding: 5px 10px 9px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
-  border-bottom: 1px solid var(--border-color-light);
+  border-bottom: 1px solid var(--glass-line);
   margin-bottom: 6px;
 }
 
@@ -447,7 +478,7 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
   border: none;
   border-radius: 6px;
   padding: 3px 9px;
-  background: var(--color-primary-bg);
+  background: var(--state-blue-bg);
   color: var(--color-primary);
   font-size: 11.5px;
   font-weight: 600;
@@ -459,7 +490,7 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 8px 10px;
   border: none;
   border-radius: 9px;
   background: transparent;
@@ -472,7 +503,7 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
 }
 
 .srv-option.active {
-  background: var(--color-primary-bg);
+  background: var(--state-blue-bg);
 }
 
 .opt-check {
@@ -504,39 +535,47 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
 }
 
 .menu-empty {
-  padding: 18px 10px;
+  padding: 16px 10px;
   text-align: center;
   font-size: 12px;
   color: var(--text-secondary);
 }
 
-/* ── 信息胶囊 ── */
-.meta-chips {
+/* ── 状态标签 ── */
+.status-chips {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 20px;
+  margin: 16px 0 4px;
 }
 
-.mchip {
+.schip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 5px 11px;
-  border: var(--tile-border);
   border-radius: 999px;
-  background: var(--bg-tile);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
+  border: 1px solid rgba(140, 175, 225, 0.28);
+  background: var(--state-blue-bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-regular);
+}
+
+.schip.ok {
+  background: var(--state-green-bg);
+  border-color: transparent;
+  color: var(--connected-green);
 }
 
 .other-account {
-  margin-top: 16px;
+  margin-top: 10px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;
-  padding: 2px 6px;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -546,8 +585,8 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
 }
 
 .err-alert {
-  width: min(380px, 100%);
-  margin-top: 16px;
+  width: min(470px, 100%);
+  margin-top: 12px;
   border-radius: 8px !important;
 }
 
@@ -557,6 +596,10 @@ onUnmounted(() => document.removeEventListener("click", onDocClick));
   font-weight: 600;
   color: var(--text-regular);
   margin-bottom: 10px;
+}
+
+.field-gap {
+  margin-top: 16px;
 }
 
 .modal-actions {
