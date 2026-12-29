@@ -88,12 +88,12 @@ const currentGroup = computed(() => policyStore.policy?.group || portal.currentG
 }
 
 .policy-panel {
-  max-width: 760px;
-  margin-bottom: 14px;
+  max-width: 720px;
+  margin-bottom: 12px;
 }
 
 .policy-name {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .policy-group {
@@ -102,26 +102,27 @@ const currentGroup = computed(() => policyStore.policy?.group || portal.currentG
 }
 
 .dns-block {
-  margin-top: 14px;
-  border-top: 1px solid var(--border-color-light);
-  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--glass-line);
+  padding-top: 10px;
 }
 
 .kv-head {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-regular);
-  margin-bottom: 8px;
+  margin-bottom: 7px;
 }
 
 .kv-item {
   display: inline-block;
-  font-size: 12px;
+  font-size: 11.5px;
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: 6px;
-  background: var(--bg-tile);
-  border: var(--tile-border);
+  background: var(--state-blue-bg);
+  border: 1px solid var(--glass-line);
+  color: var(--text-primary);
   margin: 0 6px 6px 0;
 }
 </style>

@@ -258,8 +258,8 @@ watch(() => conn.connected, (v) => {
 
 <style scoped>
 .cert-panel {
-  max-width: 760px;
-  margin-bottom: 14px;
+  max-width: 720px;
+  margin-bottom: 12px;
 }
 
 .cert-list {
@@ -273,10 +273,15 @@ watch(() => conn.connected, (v) => {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--bg-card);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-tile);
   border: var(--tile-border);
+  transition: box-shadow var(--transition-fast);
+}
+
+.cert-item:hover {
+  box-shadow: var(--card-shadow);
 }
 
 .cert-body {
@@ -305,9 +310,9 @@ watch(() => conn.connected, (v) => {
 .cert-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 8px;
-  font-size: 12px;
+  gap: 3px 12px;
+  margin-top: 7px;
+  font-size: 11.5px;
   color: var(--text-secondary);
 }
 
@@ -317,6 +322,10 @@ watch(() => conn.connected, (v) => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-tile);
+  border: var(--tile-border);
 }
 
 .import-main {
@@ -337,9 +346,9 @@ watch(() => conn.connected, (v) => {
 }
 
 .import-hint {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-secondary);
-  margin: 10px 0 0;
+  margin: 8px 2px 0;
 }
 
 .import-pwd-row {

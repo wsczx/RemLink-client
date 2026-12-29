@@ -27,7 +27,7 @@
             <div class="kv"><span class="k">主机名</span><span class="v">{{ localInfo.hostname || "—" }}</span></div>
             <div class="kv"><span class="k">本机 IP</span><span class="v mono">{{ localInfo.local_ip || "—" }}</span></div>
             <div class="kv"><span class="k">默认网关</span><span class="v mono">{{ localInfo.gateway || "—" }}</span></div>
-            <div class="kv kv-wide"><span class="k">设备 ID</span><span class="v mono" :title="localInfo.device_id || ''">{{ localInfo.device_id || "—" }}</span></div>
+            <div class="kv"><span class="k">设备 ID</span><span class="v mono" :title="localInfo.device_id || ''">{{ localInfo.device_id || "—" }}</span></div>
             <div class="kv"><span class="k">客户端版本</span><span class="v">{{ localInfo.version ? "v" + localInfo.version : "—" }}</span></div>
           </div>
           <div v-if="localInfo?.interfaces?.length" class="iface-list">
@@ -226,7 +226,7 @@ watch(() => conn.connected, (connected) => {
 }
 
 .tools-panel {
-  max-width: 760px;
+  max-width: 720px;
 }
 
 .tool-grid {
@@ -238,7 +238,7 @@ watch(() => conn.connected, (connected) => {
 .tool-section {
   padding: 14px 16px;
   border-radius: 8px;
-  background: var(--bg-card);
+  background: var(--bg-tile);
   border: var(--tile-border);
 }
 
@@ -296,10 +296,6 @@ watch(() => conn.connected, (connected) => {
   gap: 10px;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.kv-wide {
-  grid-column: 1 / -1;
 }
 
 .k {

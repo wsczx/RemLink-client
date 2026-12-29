@@ -30,7 +30,6 @@
           <div class="acct-item"><span class="k">二次验证</span><span class="v">{{ otpText }}</span></div>
           <div class="acct-item"><span class="k">已用流量</span><span class="v">{{ formatBytes(me.traffic_used) }}</span>
           </div>
-          <div class="acct-item"><span class="k">接入网关</span><span class="v">{{ me.server_addr || "—" }}</span></div>
           <div class="acct-item"><span class="k">MTU</span><span class="v">{{ me.mtu || "—" }}</span></div>
           <div class="acct-item"><span class="k">签发者</span><span class="v">{{ me.issuer || "—" }}</span></div>
         </div>
@@ -358,8 +357,8 @@ watch(() => conn.connected, (v) => { if (v) void loadOtpStatus(); }, { immediate
 }
 
 .acct-panel {
-  max-width: 760px;
-  margin-bottom: 14px;
+  max-width: 720px;
+  margin-bottom: 12px;
 }
 
 .acct-grid {
@@ -401,9 +400,9 @@ watch(() => conn.connected, (v) => { if (v) void loadOtpStatus(); }, { immediate
 
 .grp-card {
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg-card);
-  border: var(--tile-border);
+  border: 1px solid var(--glass-line);
   transition: border-color var(--transition-fast);
 }
 
