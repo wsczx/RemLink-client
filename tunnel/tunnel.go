@@ -114,13 +114,18 @@ func SetupTunnel(sess *session.Session) error {
 		base.Debug(redactHeaders(buf.String()))
 	}
 
+	foundPortalSession := false
 	for _, ck := range resp.Cookies() {
 		if ck.Name == "portal_session" && ck.Value != "" {
 			if u, err := url.Parse(session.BaseURL()); err == nil {
 				session.PortalClient().Jar.SetCookies(u, []*http.Cookie{ck})
 			}
+			foundPortalSession = true
 			break
 		}
+	}
+	if !foundPortalSession {
+		base.Warn("隧道响应中未下发 portal_session cookie，门户功能可能不可用")
 	}
 
 	cSess := sess.NewConnSession(&resp.Header)

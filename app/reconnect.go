@@ -112,6 +112,12 @@ func (r *SessionRunner) reconnectWithToken(ctx context.Context, maxRetry int, ba
 			base.Info("重连成功")
 			r.emitConnected()
 			emit(r.events, base.Event{Kind: "log", Message: "重连成功"})
+			if !r.hasPortalSessionCookie() {
+				emit(r.events, base.Event{Kind: "notice", Notice: &base.Notice{
+					Level: "warn",
+					Text:  "门户会话令牌未同步，门户功能可能暂不可用，请尝试重新连接",
+				}})
+			}
 			return true
 		}
 		base.Warn("第 ", attempt, " 次重连失败: ", err)

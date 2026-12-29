@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -294,4 +295,18 @@ func emit(ch chan base.Event, e base.Event) {
 	case ch <- e:
 	default:
 	}
+}
+
+// 检查门户会话 jar 中是否已持有 portal_session cookie
+func (r *SessionRunner) hasPortalSessionCookie() bool {
+	u, err := url.Parse(session.BaseURL())
+	if err != nil || u.Host == "" {
+		return false
+	}
+	for _, c := range session.PortalClient().Jar.Cookies(u) {
+		if c.Name == "portal_session" && c.Value != "" {
+			return true
+		}
+	}
+	return false
 }
