@@ -201,6 +201,26 @@ func (s *ClientService) GetServers() ([]base.ServerEntry, error) {
 	return s.svc.Config.Get().Servers, nil
 }
 
+// 手动新增网关时写入别名，连接流程不会覆盖已有条目
+func (s *ClientService) AddServer(raw, name string) error {
+	baseURL, err := normalizeServer(raw)
+	if err != nil {
+		return err
+	}
+	name = strings.TrimSpace(name)
+	return s.svc.Config.Update(func(cfg *base.AppConfig) {
+		for i := range cfg.Servers {
+			if cfg.Servers[i].Host == baseURL {
+				if name != "" {
+					cfg.Servers[i].Name = name
+				}
+				return
+			}
+		}
+		cfg.Servers = append(cfg.Servers, base.ServerEntry{Name: name, Host: baseURL})
+	})
+}
+
 func (s *ClientService) LastServer() (string, error) {
 	return s.svc.Config.Get().LastServer, nil
 }

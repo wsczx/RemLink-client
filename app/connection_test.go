@@ -92,6 +92,31 @@ func TestConnectionManagerDisconnectIsConcurrentSafe(t *testing.T) {
 	}
 }
 
+func TestAddServerAlias(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	s := &ClientService{svc: Services{Config: base.NewConfig()}}
+	if err := s.AddServer("vpn.example.com:4343", "公司主网关"); err != nil {
+		t.Fatal(err)
+	}
+	servers := s.svc.Config.Get().Servers
+	if len(servers) != 1 || servers[0].Host != "https://vpn.example.com:4343" || servers[0].Name != "公司主网关" {
+		t.Fatalf("新增网关别名不正确: %+v", servers)
+	}
+	if err := s.AddServer("https://vpn.example.com:4343", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddServer("https://vpn.example.com:4343", "备用网关"); err != nil {
+		t.Fatal(err)
+	}
+	servers = s.svc.Config.Get().Servers
+	if len(servers) != 1 || servers[0].Name != "备用网关" {
+		t.Fatalf("重复新增不应产生副本，空别名不应覆盖: %+v", servers)
+	}
+	if err := s.AddServer("", "x"); err == nil {
+		t.Fatal("空地址应被拒绝")
+	}
+}
+
 func TestIsConnectedMatchesStatusString(t *testing.T) {
 	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
 	c.status = base.StatusConnected

@@ -17,6 +17,8 @@ const call = (method: string, args: unknown[] = []): Promise<any> =>
 
 export const Brand = (): Promise<Record<string, any>> => call("Brand");
 export const GetServers = (): Promise<ServerEntry[]> => call("GetServers");
+export const AddServer = (raw: string, name: string): Promise<void> =>
+  call("AddServer", [raw, name]);
 export const LastServer = (): Promise<string> => call("LastServer");
 export const Connect = (raw: string): Promise<string> => call("Connect", [raw]);
 export const SubmitAuth = (
