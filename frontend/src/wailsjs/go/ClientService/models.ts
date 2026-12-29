@@ -40,10 +40,7 @@ export interface PolicySummary {
   fakedns: boolean;
   split_dns: boolean;
   allow_lan: boolean;
-  acl_count: number;
-  bandwidth?: number;
-  bandwidth_up?: number;
-  quota?: number;
+  disable_dtls: boolean;
 }
 
 export interface PolicyInfo {

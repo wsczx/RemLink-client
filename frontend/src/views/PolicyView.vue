@@ -32,6 +32,10 @@
           <span class="policy-group">当前连接的组：{{ currentGroup || "—" }}</span>
         </div>
         <PolicyBadges :policy="policy" />
+        <div v-if="limits.length" class="dns-block">
+          <div class="kv-head">配额与限速</div>
+          <div v-for="l in limits" :key="l" class="kv-item">{{ l }}</div>
+        </div>
       </div>
       <div class="rl-panel policy-panel">
         <div class="rl-panel-head">
@@ -71,7 +75,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { usePolicyStore } from "../stores/policy";
-import { usePortalStore } from "../stores/portal";
+import { formatBandwidth, formatTraffic, resetLabel, usePortalStore } from "../stores/portal";
 import PolicyBadges from "../components/PolicyBadges.vue";
 import RouteList from "../components/RouteList.vue";
 
@@ -80,6 +84,17 @@ const portal = usePortalStore();
 const policy = computed(() => policyStore.policy);
 const currentPolicyName = computed(() => policyStore.policy?.policy_name || portal.currentPolicyName || "");
 const currentGroup = computed(() => policyStore.policy?.group || portal.currentGroup || "");
+
+const limits = computed(() => {
+  const p = portal.effectivePolicy;
+  if (!p) return [];
+  const out: string[] = [];
+  if (p.bandwidth > 0) out.push("下行 " + formatBandwidth(p.bandwidth));
+  if (p.bandwidth_up > 0) out.push("上行 " + formatBandwidth(p.bandwidth_up));
+  if (p.traffic_quota > 0) out.push("配额 " + formatTraffic(p.traffic_quota) + resetLabel(p.traffic_reset));
+  if (p.acl_count > 0) out.push("ACL " + p.acl_count + " 条");
+  return out;
+});
 </script>
 
 <style scoped>

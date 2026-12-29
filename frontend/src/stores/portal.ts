@@ -10,6 +10,32 @@ export interface QuickLink {
   icon?: string;
 }
 
+const resetLabels: Record<string, string> = { daily: "/日", weekly: "/周", monthly: "/月" };
+
+// 带宽按字节每秒存储，展示换算为比特每秒
+export function formatBandwidth(v: unknown): string {
+  const n = Number(v || 0);
+  if (n <= 0) return "-";
+  const mbps = 8 * n / 1e6;
+  if (mbps >= 1000) return (mbps / 1000).toFixed(1) + " Gbps";
+  if (mbps >= 1) return mbps.toFixed(1) + " Mbps";
+  return (8 * n / 1e3).toFixed(0) + " Kbps";
+}
+
+export function formatTraffic(v: unknown): string {
+  const n = Number(v || 0);
+  if (n <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  let x = n;
+  while (x >= 1024 && i < units.length - 1) { x /= 1024; i++; }
+  return `${x.toFixed(1)} ${units[i]}`;
+}
+
+export function resetLabel(v: unknown): string {
+  return resetLabels[String(v || "")] || "";
+}
+
 export const usePortalStore = defineStore("portal", () => {
   const conn = useConnectionStore();
   const me = ref<Record<string, any> | null>(null);
@@ -46,17 +72,16 @@ export const usePortalStore = defineStore("portal", () => {
     return details.length === 1 ? details[0].name || "" : "";
   });
 
-  const currentPolicyName = computed(() => {
-    if (!me.value) return "";
-    if (me.value.user_policy?.name) return me.value.user_policy.name;
-    const details = me.value.groups_detail || groups.value || [];
-    if (!details.length) return "";
-    if (currentGroup.value) {
-      const g = details.find((x: Record<string, any>) => x.name === currentGroup.value);
-      if (g?.policy?.name) return g.policy.name;
-    }
-    return details.length === 1 ? details[0].policy?.name || "" : "";
+  const effectivePolicy = computed<Record<string, any> | null>(() => {
+    if (me.value?.user_policy) return me.value.user_policy;
+    const details = me.value?.groups_detail || groups.value || [];
+    const g = currentGroup.value
+      ? details.find((x: Record<string, any>) => x.name === currentGroup.value)
+      : details.length === 1 ? details[0] : null;
+    return g?.policy || null;
   });
+
+  const currentPolicyName = computed(() => effectivePolicy.value?.name || "");
 
   function cardVisible(name: string): boolean {
     const vis = parseJSON<Record<string, boolean>>(dashboard.value?.cards_visible, {});
@@ -144,6 +169,7 @@ export const usePortalStore = defineStore("portal", () => {
     loading,
     currentGroup,
     currentPolicyName,
+    effectivePolicy,
     announcement,
     quickLinks,
     cardVisible,

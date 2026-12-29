@@ -26,9 +26,13 @@
         </div>
         <div v-if="me" class="acct-grid">
           <div class="acct-item"><span class="k">用户名</span><span class="v">{{ me.username || "—" }}</span></div>
+          <div class="acct-item"><span class="k">姓名</span><span class="v">{{ me.name || "—" }}</span></div>
           <div class="acct-item"><span class="k">邮箱</span><span class="v">{{ me.email || "—" }}</span></div>
+          <div class="acct-item"><span class="k">账号类型</span><span class="v">{{ accountType }}</span></div>
+          <div class="acct-item"><span class="k">账号状态</span><span class="v">{{ me.status === 1 ? "正常" : "异常" }}</span></div>
+          <div class="acct-item"><span class="k">有效期</span><span class="v">{{ expireText }}</span></div>
           <div class="acct-item"><span class="k">二次验证</span><span class="v">{{ otpText }}</span></div>
-          <div class="acct-item"><span class="k">已用流量</span><span class="v">{{ formatBytes(me.traffic_used) }}</span>
+          <div class="acct-item"><span class="k">已用流量</span><span class="v">{{ formatTraffic(me.traffic_used) }}</span>
           </div>
           <div class="acct-item"><span class="k">MTU</span><span class="v">{{ me.mtu || "—" }}</span></div>
           <div class="acct-item"><span class="k">签发者</span><span class="v">{{ me.issuer || "—" }}</span></div>
@@ -85,10 +89,12 @@
           <div class="acct-item"><span class="k">备注</span><span class="v">{{ me.user_policy.note || "—" }}</span></div>
           <div class="acct-item"><span class="k">允许访问 LAN</span><span class="v">{{ me.user_policy.allow_lan ? "是" : "否"
               }}</span></div>
-          <div class="acct-item"><span class="k">带宽限制</span><span class="v">{{ me.user_policy.bandwidth ?
-            (me.user_policy.bandwidth / 1024 / 1024).toFixed(1) + " Mbps" : "不限" }}</span></div>
-          <div class="acct-item"><span class="k">流量配额</span><span class="v">{{ formatBytes(me.user_policy.traffic_quota)
-              }} / {{ me.user_policy.traffic_reset || "—" }}</span></div>
+          <div class="acct-item"><span class="k">下行带宽</span><span class="v">{{ me.user_policy.bandwidth ?
+            formatBandwidth(me.user_policy.bandwidth) : "不限" }}</span></div>
+          <div class="acct-item"><span class="k">上行带宽</span><span class="v">{{ me.user_policy.bandwidth_up ?
+            formatBandwidth(me.user_policy.bandwidth_up) : "不限" }}</span></div>
+          <div class="acct-item"><span class="k">流量配额</span><span class="v">{{ me.user_policy.traffic_quota ?
+            formatTraffic(me.user_policy.traffic_quota) + resetLabel(me.user_policy.traffic_reset) : "不限" }}</span></div>
           <div class="acct-item"><span class="k">路由 / ACL</span><span class="v">包含 {{ me.user_policy.route_include || 0
               }} · 排除 {{ me.user_policy.route_exclude || 0 }} · ACL {{ me.user_policy.acl_count || 0 }}</span></div>
         </div>
@@ -179,7 +185,7 @@ import {
   NButton, NForm, NFormItem, NInput, NTag, useMessage,
 } from "naive-ui";
 import { ClientService, cleanError } from "../api/client";
-import { usePortalStore } from "../stores/portal";
+import { formatBandwidth, formatTraffic, resetLabel, usePortalStore } from "../stores/portal";
 import { useConnectionStore } from "../stores/connection";
 import RefreshButton from "../components/RefreshButton.vue";
 
@@ -188,6 +194,21 @@ const conn = useConnectionStore();
 const message = useMessage();
 const me = computed(() => portal.me);
 const groupDetails = computed(() => me.value?.groups_detail || portal.groups);
+
+const accountTypes: Record<string, string> = {
+  local: "本地用户", ldap: "LDAP 用户", radius: "RADIUS 用户", wxwork: "企微用户",
+  feishu: "飞书用户", dingtalk: "钉钉用户", oidc: "OIDC 用户", external: "外部用户",
+};
+const accountType = computed(() => accountTypes[String(me.value?.type || "local")] || String(me.value?.type));
+const expireText = computed(() => {
+  const raw = me.value?.limittime;
+  if (!raw) return "永久有效";
+  const ts = typeof raw === "number" ? raw * 1000 : Date.parse(String(raw));
+  if (!Number.isFinite(ts)) return "永久有效";
+  const days = Math.ceil((ts - Date.now()) / 86400000);
+  if (days <= 0) return "已过期";
+  return `${new Date(ts).toLocaleDateString("zh-CN")}（还有 ${days} 天）`;
+});
 
 const otpStatus = ref<Record<string, any> | null>(null);
 const otpText = computed(() => {
@@ -305,16 +326,6 @@ async function sendForgot() {
   } finally {
     forgotBusy.value = false;
   }
-}
-
-function formatBytes(v: unknown) {
-  const n = Number(v || 0);
-  if (n <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let x = n;
-  while (x >= 1024 && i < units.length - 1) { x /= 1024; i++; }
-  return `${x.toFixed(1)} ${units[i]}`;
 }
 
 let timer: number | undefined;

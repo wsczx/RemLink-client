@@ -66,20 +66,17 @@ type TunnelStats struct {
 	Cipher  string `json:"cipher"`  // 当前数据通道的密码套件
 }
 
-// 服务端下发的策略摘要（config_push.policy）
+// 由隧道协商头推导的策略摘要
 type PolicySummary struct {
-	PreferIPv6  bool  `json:"prefer_ipv6"`
-	Compression bool  `json:"compression"`
-	FakeDNS     bool  `json:"fakedns"`
-	SplitDNS    bool  `json:"split_dns"`
-	AllowLan    bool  `json:"allow_lan"`
-	AclCount    int   `json:"acl_count"`
-	Bandwidth   int   `json:"bandwidth,omitempty"`
-	BandwidthUp int   `json:"bandwidth_up,omitempty"`
-	Quota       int64 `json:"quota,omitempty"`
+	PreferIPv6  bool `json:"prefer_ipv6"`
+	Compression bool `json:"compression"`
+	FakeDNS     bool `json:"fakedns"`
+	SplitDNS    bool `json:"split_dns"`
+	AllowLan    bool `json:"allow_lan"`
+	DisableDTLS bool `json:"disable_dtls"`
 }
 
-// 控制通道 config_push 的完整载荷（策略可视化 + 智能选路候选）
+// 策略可视化载荷（配额与限速取自门户用户资料）
 type PolicyInfo struct {
 	Group          string        `json:"group,omitempty"`
 	PolicyName     string        `json:"policy_name,omitempty"`

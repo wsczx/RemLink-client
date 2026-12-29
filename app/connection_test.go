@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/http"
 	"sync"
 	"testing"
 
@@ -114,6 +115,23 @@ func TestAddServerAlias(t *testing.T) {
 	}
 	if err := s.AddServer("", "x"); err == nil {
 		t.Fatal("空地址应被拒绝")
+	}
+}
+
+func TestGetPolicyDisableDTLS(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	sess := session.NewSession()
+	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, sess)
+	h := http.Header{}
+	h.Set("X-CSTP-Address", "10.0.0.2")
+	sess.NewConnSession(&h)
+	if !c.getPolicy().Policy.DisableDTLS {
+		t.Fatal("服务端未下发 DTLS 端口时应标记禁用 DTLS")
+	}
+	h.Set("X-DTLS-Port", "443")
+	sess.NewConnSession(&h)
+	if c.getPolicy().Policy.DisableDTLS {
+		t.Fatal("服务端下发 DTLS 端口时不应标记禁用 DTLS")
 	}
 }
 

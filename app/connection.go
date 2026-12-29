@@ -207,6 +207,7 @@ func (c *ConnectionManager) getPolicy() *base.PolicyInfo {
 	p.Policy.PreferIPv6 = cSess.VPNAddress6 != ""
 	p.Policy.SplitDNS = len(cSess.SplitDNS) > 0
 	p.Policy.FakeDNS = cSess.TunnelAllDNS
+	p.Policy.DisableDTLS = cSess.DTLSPort == ""
 	return p
 }
 
