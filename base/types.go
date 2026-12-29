@@ -68,29 +68,33 @@ type TunnelStats struct {
 
 // 由隧道协商头推导的策略摘要
 type PolicySummary struct {
-	PreferIPv6  bool `json:"prefer_ipv6"`
-	Compression bool `json:"compression"`
-	FakeDNS     bool `json:"fakedns"`
-	SplitDNS    bool `json:"split_dns"`
-	AllowLan    bool `json:"allow_lan"`
-	DisableDTLS bool `json:"disable_dtls"`
+	PreferIPv6         bool `json:"prefer_ipv6"`
+	Compression        bool `json:"compression"`
+	FakeDNS            bool `json:"fakedns"`
+	SplitDNS           bool `json:"split_dns"`
+	AllowLan           bool `json:"allow_lan"`
+	DisableDTLS        bool `json:"disable_dtls"`
+	DynamicSplitTunnel bool `json:"dynamic_split_tunnel"`
 }
 
 // 策略可视化载荷（配额与限速取自门户用户资料）
 type PolicyInfo struct {
-	Group          string        `json:"group,omitempty"`
-	PolicyName     string        `json:"policy_name,omitempty"`
-	Policy         PolicySummary `json:"policy"`
-	RoutesInclude  []string      `json:"routes_include,omitempty"`
-	RoutesExclude  []string      `json:"routes_exclude,omitempty"`
-	DNS            []string      `json:"dns,omitempty"`
-	SplitDNSDomain []string      `json:"split_dns_domains,omitempty"`
-	DefaultDomain  string        `json:"default_domain,omitempty"`
-	TunnelAllDNS   bool          `json:"tunnel_all_dns,omitempty"`
-	SessionTimeout string        `json:"session_timeout,omitempty"`
-	IdleTimeout    int           `json:"idle_timeout,omitempty"`
-	RekeyTime      int           `json:"rekey_time,omitempty"`
-	Endpoints      []string      `json:"endpoints,omitempty"`
+	Group                 string        `json:"group,omitempty"`
+	PolicyName            string        `json:"policy_name,omitempty"`
+	Policy                PolicySummary `json:"policy"`
+	RoutesInclude         []string      `json:"routes_include,omitempty"`
+	RoutesExclude         []string      `json:"routes_exclude,omitempty"`
+	DNS                   []string      `json:"dns,omitempty"`
+	SplitDNSDomain        []string      `json:"split_dns_domains,omitempty"`
+	DynamicSplitInclude   []string      `json:"dynamic_split_include_domains,omitempty"`
+	DynamicSplitExclude   []string      `json:"dynamic_split_exclude_domains,omitempty"`
+	DynamicSplitTunneling bool          `json:"dynamic_split_tunneling,omitempty"`
+	DefaultDomain         string        `json:"default_domain,omitempty"`
+	TunnelAllDNS          bool          `json:"tunnel_all_dns,omitempty"`
+	SessionTimeout        string        `json:"session_timeout,omitempty"`
+	IdleTimeout           int           `json:"idle_timeout,omitempty"`
+	RekeyTime             int           `json:"rekey_time,omitempty"`
+	Endpoints             []string      `json:"endpoints,omitempty"`
 }
 
 // 通知中心条目（服务端消息/断开原因等）

@@ -59,6 +59,11 @@
           <div class="kv-head">Split-DNS 域名</div>
           <div v-for="d in policy.split_dns_domains" :key="d" class="kv-item">{{ d }}</div>
         </div>
+        <div class="dns-block" v-if="policy.dynamic_split_tunneling && (policy.dynamic_split_include_domains?.length || policy.dynamic_split_exclude_domains?.length)">
+          <div class="kv-head">域名拆分隧道</div>
+          <div v-if="policy.dynamic_split_include_domains?.length" class="kv-item">包含域名：{{ policy.dynamic_split_include_domains.join(",") }}</div>
+          <div v-if="policy.dynamic_split_exclude_domains?.length" class="kv-item">排除域名：{{ policy.dynamic_split_exclude_domains.join(",") }}</div>
+        </div>
         <div class="dns-block" v-if="policy.default_domain || policy.rekey_time || policy.idle_timeout">
           <div class="kv-head">会话参数</div>
           <div v-if="policy.default_domain" class="kv-item">默认搜索域：{{ policy.default_domain }}</div>

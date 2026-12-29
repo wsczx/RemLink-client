@@ -190,17 +190,20 @@ func (c *ConnectionManager) getPolicy() *base.PolicyInfo {
 		return nil
 	}
 	p := &base.PolicyInfo{
-		Group:          cSess.GroupName,
-		PolicyName:     cSess.PolicyName,
-		RoutesInclude:  append(append([]string{}, cSess.SplitInclude...), cSess.SplitInclude6...),
-		RoutesExclude:  append(append([]string{}, cSess.SplitExclude...), cSess.SplitExclude6...),
-		DNS:            append(append([]string{}, cSess.DNS...), cSess.DNS6...),
-		SplitDNSDomain: append([]string{}, cSess.SplitDNS...),
-		DefaultDomain:  cSess.DefaultDomain,
-		TunnelAllDNS:   cSess.TunnelAllDNS,
-		SessionTimeout: cSess.SessionTimeout,
-		IdleTimeout:    cSess.IdleTimeout,
-		RekeyTime:      cSess.RekeyTime,
+		Group:                 cSess.GroupName,
+		PolicyName:            cSess.PolicyName,
+		RoutesInclude:         append(append([]string{}, cSess.SplitInclude...), cSess.SplitInclude6...),
+		RoutesExclude:         append(append([]string{}, cSess.SplitExclude...), cSess.SplitExclude6...),
+		DNS:                   append(append([]string{}, cSess.DNS...), cSess.DNS6...),
+		SplitDNSDomain:        append([]string{}, cSess.SplitDNS...),
+		DynamicSplitInclude:   append([]string{}, cSess.DynamicSplitIncludeDomains...),
+		DynamicSplitExclude:   append([]string{}, cSess.DynamicSplitExcludeDomains...),
+		DynamicSplitTunneling: cSess.DynamicSplitTunneling,
+		DefaultDomain:         cSess.DefaultDomain,
+		TunnelAllDNS:          cSess.TunnelAllDNS,
+		SessionTimeout:        cSess.SessionTimeout,
+		IdleTimeout:           cSess.IdleTimeout,
+		RekeyTime:             cSess.RekeyTime,
 	}
 	p.Policy.Compression = cSess.Compression
 	p.Policy.AllowLan = cSess.AllowLan
@@ -208,6 +211,7 @@ func (c *ConnectionManager) getPolicy() *base.PolicyInfo {
 	p.Policy.SplitDNS = len(cSess.SplitDNS) > 0
 	p.Policy.FakeDNS = cSess.TunnelAllDNS
 	p.Policy.DisableDTLS = cSess.DTLSPort == ""
+	p.Policy.DynamicSplitTunnel = cSess.DynamicSplitTunneling
 	return p
 }
 

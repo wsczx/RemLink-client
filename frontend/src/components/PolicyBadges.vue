@@ -24,6 +24,7 @@ const badges = computed<Badge[]>(() => {
     { label: "FakeDNS", on: p.fakedns },
     { label: "Split DNS", on: p.split_dns },
     { label: "允许局域网", on: p.allow_lan },
+    { label: "域名拆分隧道", on: p.dynamic_split_tunnel },
     { label: "禁用 DTLS", on: p.disable_dtls, warn: true },
   ];
 });

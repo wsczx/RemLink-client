@@ -41,6 +41,7 @@ export interface PolicySummary {
   split_dns: boolean;
   allow_lan: boolean;
   disable_dtls: boolean;
+  dynamic_split_tunnel: boolean;
 }
 
 export interface PolicyInfo {
@@ -51,6 +52,9 @@ export interface PolicyInfo {
   routes_exclude?: string[];
   dns?: string[];
   split_dns_domains?: string[];
+  dynamic_split_include_domains?: string[];
+  dynamic_split_exclude_domains?: string[];
+  dynamic_split_tunneling?: boolean;
   default_domain?: string;
   tunnel_all_dns?: boolean;
   session_timeout?: string;
