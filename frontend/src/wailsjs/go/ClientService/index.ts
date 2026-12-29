@@ -42,9 +42,6 @@ export const Minimize = (): Promise<void> => call("Minimize");
 export const CloseWindow = (): Promise<void> => call("CloseWindow");
 export const RunDiagnostics = (): Promise<Record<string, any>> =>
   call("RunDiagnostics");
-export const GetKillSwitch = (): Promise<boolean> => call("GetKillSwitch");
-export const SetKillSwitch = (on: boolean): Promise<void> =>
-  call("SetKillSwitch", [on]);
 export const GetLoginConfig = (): Promise<Record<string, any>> =>
   call("GetLoginConfig");
 export const GetMe = (): Promise<Record<string, any>> => call("GetMe");
@@ -63,8 +60,7 @@ export const GetCerts = (): Promise<Array<Record<string, any>>> =>
 export const DownloadCert = (
   groupname: string,
   password: string,
-): Promise<{ filename: string; data: string }> =>
-  call("DownloadCert", [groupname, password]);
+): Promise<string> => call("DownloadCert", [groupname, password]);
 export const ChangePassword = (
   oldPwd: string,
   newPwd: string,

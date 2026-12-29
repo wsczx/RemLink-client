@@ -97,7 +97,6 @@
         </div>
       </div>
 
-      <KillSwitchCard :on="ksOn" :connected="conn.connected" @change="(v: boolean) => (ksOn = v)" />
     </div>
   </section>
 </template>
@@ -109,7 +108,6 @@ import { useConnectionStore } from "../stores/connection";
 import { useServersStore } from "../stores/servers";
 import { usePortalStore } from "../stores/portal";
 import { ClientService, cleanError } from "../api/client";
-import KillSwitchCard from "../components/KillSwitchCard.vue";
 import RefreshButton from "../components/RefreshButton.vue";
 
 const conn = useConnectionStore();
@@ -118,7 +116,6 @@ const serversStore = useServersStore();
 const speedTargets = computed(() => serversStore.servers.map((s) => s.host).filter(Boolean));
 const message = useMessage();
 const isWindows = navigator.userAgent.toLowerCase().includes("windows");
-const ksOn = ref(false);
 
 const localInfo = ref<Record<string, any> | null>(null);
 const infoLoading = ref(false);
@@ -211,10 +208,9 @@ async function measure() {
 onMounted(() => {
   loadInfo();
   void serversStore.load();
-  ClientService.GetKillSwitch().then((v) => (ksOn.value = !!v)).catch(() => { });
 });
 watch(() => conn.connected, (connected) => {
-  if (!connected) { ksOn.value = false; latencies.value = {}; }
+  if (!connected) latencies.value = {};
 });
 </script>
 
@@ -395,8 +391,4 @@ watch(() => conn.connected, (connected) => {
   border-color: var(--color-primary);
 }
 
-:deep(.ks-card) {
-  max-width: 760px;
-  margin-top: 12px;
-}
 </style>

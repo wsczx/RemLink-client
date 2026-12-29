@@ -213,19 +213,10 @@ async function download() {
   dlBusy.value = true;
   try {
     // 服务端在 CSR 判断前校验密码非空，CSR 模式传占位值
-    const r = await ClientService.DownloadCert(target.value.groupname, csr ? "-" : p12Pwd.value);
-    const bin = atob(r.data);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const blob = new Blob([bytes], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = r.filename || "remlink-cert.p12";
-    a.click();
-    URL.revokeObjectURL(url);
+    const path = await ClientService.DownloadCert(target.value.groupname, csr ? "-" : p12Pwd.value);
+    if (!path) return;
     showDownload.value = false;
-    message.success("证书已下载");
+    message.success("证书已保存");
   } catch (e) {
     message.error(cleanError(e));
   } finally {

@@ -73,13 +73,6 @@
         </svg>
         {{ gatewayText }}
       </span>
-      <span class="schip neutral">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2 4 5.5v6c0 5 3.4 8.4 8 10.5 4.6-2.1 8-5.5 8-10.5v-6L12 2Z" />
-        </svg>
-        断网保护 {{ killSwitch ? "开启" : "关闭" }}
-      </span>
       <span v-if="version" class="schip neutral">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round">
@@ -116,7 +109,7 @@ import { ClientService, cleanError } from "../api/client";
 import { useConnectionStore } from "../stores/connection";
 import { useServersStore } from "../stores/servers";
 
-defineProps<{ killSwitch: boolean; version: string }>();
+defineProps<{ version: string }>();
 
 const conn = useConnectionStore();
 const servers = useServersStore();

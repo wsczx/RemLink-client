@@ -36,41 +36,6 @@ func TestValidateIP(t *testing.T) {
 	}
 }
 
-func TestValidateIPTables(t *testing.T) {
-	valid := [][]string{
-		{"-N", "REMLINK_KS"},
-		{"-F", "REMLINK_KS"},
-		{"-X", "REMLINK_KS"},
-		{"-A", "REMLINK_KS", "-o", "lo", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-o", "remlink", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-p", "tcp", "-d", "vpn.example.com", "--dport", "443", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-p", "udp", "-d", "vpn.example.com", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-p", "udp", "-d", "192.168.1.1", "--dport", "53", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-p", "tcp", "-d", "192.168.1.1", "--dport", "53", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-p", "udp", "-d", "fe80::1", "--dport", "53", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "-j", "DROP"},
-		{"-I", "OUTPUT", "-j", "REMLINK_KS"},
-		{"-D", "OUTPUT", "-j", "REMLINK_KS"},
-	}
-	for _, args := range valid {
-		if err := validateIPTables(args); err != nil {
-			t.Errorf("应允许 iptables %v: %v", args, err)
-		}
-	}
-	invalid := [][]string{
-		{"-A", "INPUT", "-j", "DROP"},
-		{"-A", "REMLINK_KS", "-j", "REDIRECT"},
-		{"-A", "REMLINK_KS", "-o", "eth0; rm -rf /", "-j", "ACCEPT"},
-		{"-A", "REMLINK_KS", "--dport", "1:65535", "-j", "ACCEPT"},
-	}
-	for _, args := range invalid {
-		if err := validateIPTables(args); err == nil {
-			t.Errorf("应拒绝 iptables %v", args)
-		}
-	}
-}
-
 func TestValidateResolvectlAndConf(t *testing.T) {
 	valid := [][]string{
 		{"dns", "remlink", "10.8.0.1", "fd00::1"},

@@ -293,9 +293,6 @@ func (s *ClientService) ClearNotices() error {
 	return s.svc.Config.Update(func(cfg *base.AppConfig) { cfg.Notices = nil })
 }
 
-func (s *ClientService) GetKillSwitch() bool         { return KillSwitchEnabled() }
-func (s *ClientService) SetKillSwitch(on bool) error { return ApplyKillSwitch(on) }
-
 func (s *ClientService) TrustedCertFingerprint() string {
 	return base.TrustedFingerprint(s.svc.Config.Get().LastServer)
 }
@@ -347,15 +344,15 @@ func (s *ClientService) OfflineDevice(token string) error {
 func (s *ClientService) GetCerts() ([]base.PortalCert, error) {
 	return s.svc.Portal.Certs()
 }
-func (s *ClientService) DownloadCert(groupName, password string) (map[string]any, error) {
+func (s *ClientService) DownloadCert(groupName, password string) (string, error) {
 	data, name, err := s.svc.Portal.DownloadCert(groupName, password)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return map[string]any{
-		"filename": name,
-		"data":     base64.StdEncoding.EncodeToString(data),
-	}, nil
+	if name == "" {
+		name = "remlink-client.p12"
+	}
+	return s.win.saveCertFile(data, name)
 }
 func (s *ClientService) ChangePassword(oldPassword, newPassword string) error {
 	return s.svc.Portal.ChangePassword(oldPassword, newPassword)

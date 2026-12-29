@@ -71,7 +71,6 @@ RemLink 服务端（[wsczx/RemLink](https://github.com/wsczx/RemLink)）的专�
 
 ### 安全与运维
 
-- Kill Switch 断网保护：Windows WFP、Linux iptables（管理员助手代理）、macOS pf anchor，隧道异常断开时阻断明文出网
 - Windows 开机自启：计划任务优先（最高权限、登录免 UAC），失败回退注册表 Run 项
 - Windows Wintun 虚拟网卡驱动自愈与一键修复
 - 日志级别（Debug / Info / Warn / Error）、连接日志查看与打开，底层协议日志与客户端日志合并落盘，格式「时间 文件:行号 [级别] 消息」与服务端一致
@@ -122,14 +121,14 @@ RemLink 服务端（[wsczx/RemLink](https://github.com/wsczx/RemLink)）的专�
 
 ## 平台支持
 
-| 平台 | 虚拟网卡 | 断网保护 | 开机自启 | 说明 |
-| --- | --- | --- | --- | --- |
-| Windows (amd64 / arm64) | Wintun（内嵌 DLL，运行时释放到 exe 同目录） | WFP | 计划任务 / 注册表 Run | 功能最完整；NRPT Split-DNS、网卡修复、`requireAdministrator` 清单均在此实现 |
-| Linux (amd64 / arm64) | `/dev/net/tun` + `ip`（一次性 root 助手） | iptables（管理员助手） | XDG autostart | 构建带 `purego` tag；分发包含 `.desktop` 与 PNG 图标及 `install.sh`；全局 DNS 接管与 Split-DNS |
-| macOS (universal: Intel amd64 + Apple Silicon arm64) | utun + `ifconfig` / `route` / `scutil` | pf anchor（管理员助手） | LaunchAgent | 以 `RemLink.app` 应用包运行；Split-DNS 与全局 DNS 接管 |
+| 平台 | 虚拟网卡 | 开机自启 | 说明 |
+| --- | --- | --- | --- |
+| Windows (amd64 / arm64) | Wintun（内嵌 DLL，运行时释放到 exe 同目录） | 计划任务 / 注册表 Run | 功能最完整；NRPT Split-DNS、网卡修复、`requireAdministrator` 清单均在此实现 |
+| Linux (amd64 / arm64) | `/dev/net/tun` + `ip`（一次性 root 助手） | XDG autostart | 构建带 `purego` tag；分发包含 `.desktop` 与 PNG 图标及 `install.sh`；全局 DNS 接管与 Split-DNS |
+| macOS (universal: Intel amd64 + Apple Silicon arm64) | utun + `ifconfig` / `route` / `scutil` | LaunchAgent | 以 `RemLink.app` 应用包运行；Split-DNS 与全局 DNS 接管 |
 
 已知限制：
-- Linux 首次连接需通过 `pkexec` 或 `sudo` 授权安装一次性 root 助手，运行还依赖 `/dev/net/tun`、iptables（断网保护）与 WebKit2GTK；非 Windows 平台不支持虚拟网卡修复。
+- Linux 首次连接需通过 `pkexec` 或 `sudo` 授权安装一次性 root 助手，运行还依赖 `/dev/net/tun` 与 WebKit2GTK；非 Windows 平台不支持虚拟网卡修复。
 - 数据压缩只识别与展示，未做编解码；动态域名分流仅作用于 IPv4 DNS 应答包。
 - 找回密码通过邮件链接在浏览器完成；强制改密走 WebAuth 管道。
 

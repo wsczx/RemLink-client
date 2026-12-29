@@ -73,7 +73,6 @@ type PolicySummary struct {
 	FakeDNS     bool  `json:"fakedns"`
 	SplitDNS    bool  `json:"split_dns"`
 	AllowLan    bool  `json:"allow_lan"`
-	KillSwitch  bool  `json:"kill_switch"` // 断网保护（P1d）：隧道断连窗口阻断明文出网
 	AclCount    int   `json:"acl_count"`
 	Bandwidth   int   `json:"bandwidth,omitempty"`
 	BandwidthUp int   `json:"bandwidth_up,omitempty"`

@@ -22,15 +22,13 @@ import (
 )
 
 const (
-	killSwitchChain = "REMLINK_KS"
-	resolvConfPath  = "/etc/resolv.conf"
+	resolvConfPath = "/etc/resolv.conf"
 )
 
 var (
-	ifNameRe   = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
-	domainRe   = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
-	optionRe   = regexp.MustCompile(`^[a-zA-Z0-9_:-]+$`)
-	hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
+	ifNameRe = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+	domainRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$`)
+	optionRe = regexp.MustCompile(`^[a-zA-Z0-9_:-]+$`)
 )
 
 type request struct {
@@ -224,8 +222,6 @@ func validateExec(name string, args []string, stdin string) error {
 	switch name {
 	case "ip":
 		return validateIP(args)
-	case "iptables":
-		return validateIPTables(args)
 	case "resolvectl":
 		return validateResolvectl(args)
 	default:
@@ -331,46 +327,6 @@ func validateIP(args []string) error {
 	default:
 		return errors.New("非法的 ip 子命令: " + rest[0])
 	}
-}
-
-func validateIPTables(args []string) error {
-	if len(args) == 0 || len(args) > 32 {
-		return errors.New("非法的 iptables 参数")
-	}
-	flags := map[string]bool{
-		"-N": true, "-F": true, "-X": true, "-A": true, "-I": true, "-D": true,
-		"-o": true, "-p": true, "-d": true, "--dport": true, "-m": true, "--state": true, "-j": true,
-	}
-	for i, a := range args {
-		if flags[a] {
-			switch a {
-			case "-A", "-N", "-F", "-X":
-				if i+1 >= len(args) || args[i+1] != killSwitchChain {
-					return errors.New("非法的 iptables 链")
-				}
-			case "-I", "-D":
-				if i+1 >= len(args) || args[i+1] != "OUTPUT" {
-					return errors.New("非法的 iptables 链")
-				}
-			case "-j":
-				if i+1 >= len(args) || (args[i+1] != "ACCEPT" && args[i+1] != "DROP" && args[i+1] != killSwitchChain) {
-					return errors.New("非法的 iptables 目标")
-				}
-			}
-			continue
-		}
-		switch {
-		case a == killSwitchChain || a == "OUTPUT" || a == "lo" || a == "ACCEPT" || a == "DROP" ||
-			a == "tcp" || a == "udp" || a == "state" || a == "RELATED,ESTABLISHED":
-		case validIfName(a) || net.ParseIP(a) != nil:
-		case len(a) <= 253 && hostnameRe.MatchString(a):
-		default:
-			if n, err := strconv.Atoi(a); err != nil || n < 1 || n > 65535 {
-				return errors.New("非法的 iptables 参数: " + a)
-			}
-		}
-	}
-	return nil
 }
 
 func validateResolvectl(args []string) error {

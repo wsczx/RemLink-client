@@ -44,14 +44,6 @@ type NativeTun struct {
 
 var WintunTunnelType = "RemLink"
 
-// 返回当前 Wintun 适配器接口 LUID（供 WFP 断网保护放行隧道流量）
-func WintunLUID() uint64 {
-	if NativeTunDevice == nil || NativeTunDevice.wt == nil {
-		return 0
-	}
-	return NativeTunDevice.wt.LUID()
-}
-
 //go:linkname procyield runtime.procyield
 func procyield(cycles uint32)
 

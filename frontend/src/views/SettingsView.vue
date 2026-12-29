@@ -66,13 +66,6 @@
       <div class="set-card">
         <div class="set-row">
           <div class="set-info">
-            <div class="set-name">断网保护</div>
-            <div class="set-hint">手动开启后，隧道意外中断时阻断明文出站；连接建立后可用，断开时自动关闭。</div>
-          </div>
-          <n-switch :value="ksOn" :disabled="!conn.connected" @update:value="toggleKS" />
-        </div>
-        <div class="set-row">
-          <div class="set-info">
             <div class="set-name">服务端证书指纹</div>
             <div class="set-hint mono">{{ fingerprint || "尚未连接过服务端" }}</div>
           </div>
@@ -190,7 +183,6 @@ const serversStore = useServersStore();
 const message = useMessage();
 const dialog = useDialog();
 const brand = ref<Record<string, any>>({});
-const ksOn = ref(false);
 const fingerprint = ref("");
 const prefs = ref<Record<string, any>>({});
 const savedCreds = ref<Array<{ server: string; group: string; username: string }>>([]);
@@ -231,18 +223,16 @@ const logLevelOptions = [
 async function load() {
   const safe = <T>(p: Promise<T>, fallback: T) =>
     p.catch((e) => { console.warn("[remlink] settings:", cleanError(e)); return fallback; });
-  const [, b, fp, ks, p, creds, cache] = await Promise.all([
+  const [, b, fp, p, creds, cache] = await Promise.all([
     safe(serversStore.load(), undefined),
     safe(ClientService.Brand(), {}),
     safe(ClientService.TrustedCertFingerprint(), ""),
-    safe(ClientService.GetKillSwitch(), false),
     safe(ClientService.GetPreferences(), {}),
     safe(ClientService.GetSavedCredentials(), []),
     safe(ClientService.WebViewCacheSize(), 0),
   ]);
   brand.value = b || {};
   fingerprint.value = fp || "";
-  ksOn.value = !!ks;
   prefs.value = p || {};
   savedCreds.value = creds || [];
   cacheSize.value = cache || 0;
@@ -330,15 +320,6 @@ function clearAllCreds() {
       }
     },
   });
-}
-
-async function toggleKS(v: boolean) {
-  try {
-    await ClientService.SetKillSwitch(v);
-    ksOn.value = v;
-  } catch (e) {
-    message.error(cleanError(e));
-  }
 }
 
 async function connectTo(host: string) {

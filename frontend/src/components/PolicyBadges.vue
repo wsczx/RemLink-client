@@ -21,7 +21,6 @@ const badges = computed(() => {
     { label: "FakeDNS", on: p.fakedns },
     { label: "Split DNS", on: p.split_dns },
     { label: "允许局域网", on: p.allow_lan },
-    { label: "断网保护", on: p.kill_switch },
   ];
 });
 </script>

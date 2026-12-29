@@ -40,7 +40,6 @@ export interface PolicySummary {
   fakedns: boolean;
   split_dns: boolean;
   allow_lan: boolean;
-  kill_switch: boolean;
   acl_count: number;
   bandwidth?: number;
   bandwidth_up?: number;

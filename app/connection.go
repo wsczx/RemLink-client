@@ -204,7 +204,6 @@ func (c *ConnectionManager) getPolicy() *base.PolicyInfo {
 	}
 	p.Policy.Compression = cSess.Compression
 	p.Policy.AllowLan = cSess.AllowLan
-	p.Policy.KillSwitch = KillSwitchEnabled()
 	p.Policy.PreferIPv6 = cSess.VPNAddress6 != ""
 	p.Policy.SplitDNS = len(cSess.SplitDNS) > 0
 	p.Policy.FakeDNS = cSess.TunnelAllDNS

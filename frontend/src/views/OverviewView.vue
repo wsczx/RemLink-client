@@ -159,7 +159,7 @@
     </div>
 
     <!-- ── 未连接：连接主视觉 ── -->
-    <ConnectCard v-else :kill-switch="killSwitch" :version="version" />
+    <ConnectCard v-else :version="version" />
   </div>
 </template>
 
@@ -184,11 +184,9 @@ const tunnel = computed(() => conn.tunnel);
 const dnsList = computed(() => tunnel.value?.dns || []);
 const currentPolicyName = computed(() => policyStore.policy?.policy_name || portal.currentPolicyName || "");
 const currentGroup = computed(() => policyStore.policy?.group || portal.currentGroup || "");
-const killSwitch = ref(false);
 const version = ref("");
 
 async function loadStatus() {
-  try { killSwitch.value = await ClientService.GetKillSwitch(); } catch { /* 忽略 */ }
   try { version.value = String((await ClientService.Brand()).version || ""); } catch { /* 忽略 */ }
 }
 

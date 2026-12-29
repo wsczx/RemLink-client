@@ -121,6 +121,26 @@ func clearWebViewCacheOnStart() {
 	base.Info("已清除 WebView 缓存")
 }
 
+// 弹出系统保存对话框并直接写证书，避免 WebView 下载弹窗与不确定的下载目录
+func (w *WindowManager) saveCertFile(data []byte, name string) (string, error) {
+	if w.wailsApp == nil {
+		return "", errors.New("窗口尚未就绪")
+	}
+	path, err := w.wailsApp.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+		Title:                "保存客户端证书",
+		Filename:             name,
+		ButtonText:           "保存",
+		CanCreateDirectories: true,
+	}).PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
 // 把所有窗口操作收敛到主线程执行并兜住 panic
 // 避免后台 goroutine 跨线程调用 WebView2 触发进程崩溃
 func (w *WindowManager) ui(fn func()) {

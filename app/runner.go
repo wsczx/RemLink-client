@@ -284,7 +284,6 @@ func (r *SessionRunner) Disconnect() error {
 				_ = session.Conn.Close()
 			}
 		}()
-		disableKillSwitchSafe()
 		emit(r.events, base.Event{Kind: "status", Status: base.StatusDisconnected})
 	})
 	return nil
