@@ -36,12 +36,13 @@ func (r *SessionRunner) nativeWebAuth(ctx context.Context) (string, error) {
 			remember = *saved
 		}
 	}
-	autoTried := map[string]bool{} // 每个状态最多自动填充一次，避免凭据错误时死循环
+	var submitted base.SavedCredentials // 最后一次实际提交的凭据，认证成功时以此为准保存
+	autoTried := map[string]bool{}      // 每个状态最多自动填充一次，避免凭据错误时死循环
 
 	// RequireIdentify 时先收用户名，按权限过滤组清单
 	if st.Status == "select_group" && st.RequireIdentify {
 		origGroups := st.Groups
-		if filtered, ferr := r.doIdentify(ctx, state, deadline, remember.Username, autoTried); ferr == nil {
+		if filtered, ferr := r.doIdentify(ctx, state, deadline, remember.Username, &submitted); ferr == nil {
 			st = filtered
 		} else {
 			st = &session.WebAuthState{Status: "select_group", Groups: origGroups}
@@ -53,8 +54,8 @@ func (r *SessionRunner) nativeWebAuth(ctx context.Context) (string, error) {
 		switch st.Status {
 		case "done":
 			base.Info("WebAuth 认证完成")
-			if r.shouldSaveCredentials() && remember.Username != "" && remember.Password != "" {
-				if serr := base.SaveCredentials(r.server, remember); serr != nil {
+			if r.shouldSaveCredentials() && submitted.Username != "" && submitted.Password != "" {
+				if serr := base.SaveCredentials(r.server, submitted); serr != nil {
 					base.Warn("保存登录凭据失败:", serr)
 				}
 			}
@@ -86,6 +87,9 @@ func (r *SessionRunner) nativeWebAuth(ctx context.Context) (string, error) {
 			if werr != nil {
 				return "", werr
 			}
+			if lastForm.Status == "credentials" {
+				recordCredentials(&submitted, ans)
+			}
 			st, err = webAuthSubmit(state, lastForm.Status, ans)
 
 		case "ok":
@@ -116,8 +120,8 @@ func (r *SessionRunner) nativeWebAuth(ctx context.Context) (string, error) {
 				if werr != nil {
 					return "", werr
 				}
-				remember.Group = ans["group"]
 			}
+			submitted.Group = ans["group"]
 			st, err = webAuthSubmit(state, "select_group", ans)
 
 		case "credentials", "otp", "sms", "sms_phone", "radius", "change_pwd":
@@ -133,10 +137,12 @@ func (r *SessionRunner) nativeWebAuth(ctx context.Context) (string, error) {
 			if auto {
 				lastForm = form
 				autoTried["credentials"] = true
-				st, err = webAuthSubmit(state, "credentials", map[string]string{
+				ans := map[string]string{
 					"username": remember.Username,
 					"password": remember.Password,
-				})
+				}
+				recordCredentials(&submitted, ans)
+				st, err = webAuthSubmit(state, "credentials", ans)
 				continue
 			}
 			lastForm = form
@@ -146,8 +152,7 @@ func (r *SessionRunner) nativeWebAuth(ctx context.Context) (string, error) {
 				return "", werr
 			}
 			if st.Status == "credentials" {
-				remember.Username = ans["username"]
-				remember.Password = ans["password"]
+				recordCredentials(&submitted, ans)
 			}
 			st, err = webAuthSubmit(state, st.Status, ans)
 
@@ -182,10 +187,16 @@ func webAuthSubmit(state, formStatus string, ans map[string]string) (*session.We
 	}
 }
 
+// 记录本次实际提交的凭据，自动填充与表单重试走同一入口
+func recordCredentials(submitted *base.SavedCredentials, ans map[string]string) {
+	submitted.Username = ans["username"]
+	submitted.Password = ans["password"]
+}
+
 // doIdentify 收集用户名并提交到 /web-auth/identify，取回按权限过滤后的可选组列表
-func (r *SessionRunner) doIdentify(ctx context.Context, state string, deadline *time.Timer, savedUser string, autoTried map[string]bool) (*session.WebAuthState, error) {
+func (r *SessionRunner) doIdentify(ctx context.Context, state string, deadline *time.Timer, savedUser string, submitted *base.SavedCredentials) (*session.WebAuthState, error) {
 	username := savedUser
-	if username == "" || autoTried["identify"] {
+	if username == "" || r.forceForm {
 		form := &base.WebAuthForm{Status: "identify", Hint: "请输入用户名以加载可用用户组", Username: savedUser}
 		emit(r.events, base.Event{Kind: "webauth", WebAuth: form})
 		ans, werr := r.waitAnswers(ctx, deadline)
@@ -193,13 +204,12 @@ func (r *SessionRunner) doIdentify(ctx context.Context, state string, deadline *
 			return nil, werr
 		}
 		username = strings.TrimSpace(ans["username"])
-	} else {
-		autoTried["identify"] = true
 	}
 	if username == "" {
 		return nil, errors.New("请输入用户名")
 	}
 	base.Debug("提交用户名识别: ", username)
+	submitted.Username = username
 	return session.WebAuthIdentify(state, username)
 }
 
