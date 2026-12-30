@@ -15,6 +15,17 @@ import (
 	"time"
 )
 
+// 正式 CA 证书与网关地址不匹配，需用户确认后按指纹固定
+type CertMismatch struct {
+	Host        string `json:"host"`
+	Fingerprint string `json:"fingerprint"`
+	Reason      string `json:"reason"`
+}
+
+func (e *CertMismatch) Error() string {
+	return "服务端证书与网关地址不匹配: " + e.Reason
+}
+
 // 按 host:port 保存首次信任的服务端证书指纹（SHA-1 大写十六进制）
 type CertStore struct {
 	mu    sync.Mutex
@@ -46,6 +57,11 @@ func TrustedFingerprint(host string) string {
 // 清除指定 host 的信任记录，下次连接重新执行首次信任
 func ResetTrust(host string) error {
 	return certStore.reset(host)
+}
+
+// 用户确认地址不匹配后，按 host:port 固定服务端证书指纹
+func TrustCert(host, fingerprint string) error {
+	return certStore.trustCert(host, fingerprint)
 }
 
 func certStorePath() (string, error) {
@@ -122,7 +138,26 @@ func (s *CertStore) reset(host string) error {
 	return s.save()
 }
 
+func (s *CertStore) trustCert(host, fingerprint string) error {
+	host = normalizeHost(host)
+	fingerprint = strings.ToUpper(strings.TrimSpace(fingerprint))
+	if host == "" || len(fingerprint) != 40 {
+		return errors.New("证书指纹或网关地址无效")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.trust == nil {
+		s.trust = make(map[string]string)
+	}
+	s.trust[host] = fingerprint
+	return s.save()
+}
+
 func (s *CertStore) verify(host string, rawCerts [][]byte) error {
+	return s.verifyWithRoots(host, rawCerts, nil)
+}
+
+func (s *CertStore) verifyWithRoots(host string, rawCerts [][]byte, roots *x509.CertPool) error {
 	if len(rawCerts) == 0 {
 		return errors.New("服务端未返回 TLS 证书")
 	}
@@ -139,20 +174,6 @@ func (s *CertStore) verify(host string, rawCerts [][]byte) error {
 	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
 		return errors.New("服务端证书已过期或尚未生效")
 	}
-	inter := x509.NewCertPool()
-	for _, cert := range certs[1:] {
-		inter.AddCert(cert)
-	}
-	// 正式 CA 证书按标准链与主机名校验，自签证书才走指纹固定
-	if _, err := leaf.Verify(x509.VerifyOptions{
-		Intermediates: inter,
-		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}); err == nil {
-		if err := leaf.VerifyHostname(certHostname(host)); err != nil {
-			return fmt.Errorf("服务端证书与网关地址不匹配: %w", err)
-		}
-		return nil
-	}
 	sum := sha1.Sum(leaf.Raw)
 	fp := strings.ToUpper(hex.EncodeToString(sum[:]))
 	host = normalizeHost(host)
@@ -162,17 +183,35 @@ func (s *CertStore) verify(host string, rawCerts [][]byte) error {
 	if s.trust == nil {
 		s.trust = make(map[string]string)
 	}
-	old, ok := s.trust[host]
-	if !ok {
-		s.trust[host] = fp
-		if err := s.save(); err != nil {
-			return fmt.Errorf("保存证书信任记录失败: %w", err)
-		}
-		Info("首次信任服务端证书 host=", host, " sha1=", fp)
-		return nil
-	}
-	if !strings.EqualFold(old, fp) {
+	old, trusted := s.trust[host]
+	if trusted && !strings.EqualFold(old, fp) {
 		return fmt.Errorf("服务端证书指纹已变更（host=%s 期望 %s 实际 %s），可能是中间人攻击或服务端更换了证书；确认可信后请清除本地信任记录再连接", host, old, fp)
 	}
+	inter := x509.NewCertPool()
+	for _, cert := range certs[1:] {
+		inter.AddCert(cert)
+	}
+	// 正式 CA 证书按标准链与主机名校验，自签证书才走指纹固定
+	if _, err := leaf.Verify(x509.VerifyOptions{
+		Roots:         roots,
+		Intermediates: inter,
+		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}); err == nil {
+		if err := leaf.VerifyHostname(certHostname(host)); err != nil {
+			if trusted {
+				return nil
+			}
+			return &CertMismatch{Host: host, Fingerprint: fp, Reason: err.Error()}
+		}
+		return nil
+	}
+	if trusted {
+		return nil
+	}
+	s.trust[host] = fp
+	if err := s.save(); err != nil {
+		return fmt.Errorf("保存证书信任记录失败: %w", err)
+	}
+	Info("首次信任服务端证书 host=", host, " sha1=", fp)
 	return nil
 }

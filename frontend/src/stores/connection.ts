@@ -7,6 +7,7 @@ import type {
   TunnelStats,
   ConnStatus,
   AppEvent,
+  CertMismatch,
 } from "../wailsjs/go/ClientService/models";
 
 export const useConnectionStore = defineStore("connection", () => {
@@ -16,6 +17,7 @@ export const useConnectionStore = defineStore("connection", () => {
   const tunnel = ref<TunnelInfo | null>(null);
   const stats = ref<TunnelStats | null>(null);
   const error = ref("");
+  const certMismatch = ref<CertMismatch | null>(null);
   const rxRate = ref(0); // 实时下行速率（字节/秒，由两次采样差计算）
   const txRate = ref(0); // 实时上行速率
   const rateHistory = ref<Array<{ rx: number; tx: number }>>([]);
@@ -43,6 +45,7 @@ export const useConnectionStore = defineStore("connection", () => {
       if (e.status === "connected") {
         connectedAt.value = Date.now();
         error.value = "";
+        certMismatch.value = null;
         void load();
         useWebAppsStore().refresh();
       }
@@ -61,6 +64,10 @@ export const useConnectionStore = defineStore("connection", () => {
     }
     if (e.kind === "tunnel" && e.tunnel) tunnel.value = e.tunnel;
     if (e.kind === "error") error.value = e.message || "连接错误";
+    if (e.kind === "cert_mismatch") {
+      certMismatch.value = e.cert_mismatch || null;
+      error.value = "";
+    }
   }
 
   async function load() {
@@ -107,7 +114,22 @@ export const useConnectionStore = defineStore("connection", () => {
   }
 
   async function disconnect() {
+    certMismatch.value = null;
     await call(() => ClientService.Disconnect());
+  }
+
+  function cancelCertMismatch() {
+    certMismatch.value = null;
+    error.value = "";
+  }
+
+  async function acceptCertMismatch() {
+    const m = certMismatch.value;
+    if (!m) return;
+    certMismatch.value = null;
+    if (await call(() => ClientService.TrustServerCert(m.host, m.fingerprint))) {
+      await connect(m.host);
+    }
   }
 
   async function pollStats() {
@@ -154,6 +176,7 @@ export const useConnectionStore = defineStore("connection", () => {
     tunnel,
     stats,
     error,
+    certMismatch,
     rxRate,
     txRate,
     rateHistory,
@@ -165,6 +188,8 @@ export const useConnectionStore = defineStore("connection", () => {
     connect,
     connectWithOtherAccount,
     disconnect,
+    cancelCertMismatch,
+    acceptCertMismatch,
     pollStats,
   };
 });

@@ -305,6 +305,10 @@ func (s *ClientService) ResetCertTrust() error {
 	return base.ResetTrust(host)
 }
 
+func (s *ClientService) TrustServerCert(host, fingerprint string) error {
+	return base.TrustCert(host, fingerprint)
+}
+
 // 导入 P12/PEM 客户端证书（base64 内容 + 密码），连接时自动用于证书认证
 func (s *ClientService) ImportClientCert(dataB64, password string) (string, error) {
 	data, err := base64.StdEncoding.DecodeString(dataB64)

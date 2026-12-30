@@ -68,6 +68,10 @@ export const ChangePassword = (
 export const TrustedCertFingerprint = (): Promise<string> =>
   call("TrustedCertFingerprint");
 export const ResetCertTrust = (): Promise<void> => call("ResetCertTrust");
+export const TrustServerCert = (
+  host: string,
+  fingerprint: string,
+): Promise<void> => call("TrustServerCert", [host, fingerprint]);
 export const ImportClientCert = (
   dataB64: string,
   password: string,

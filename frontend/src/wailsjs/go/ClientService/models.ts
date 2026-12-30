@@ -81,11 +81,18 @@ export interface WebAuthForm {
   can_resend_sms?: boolean;
 }
 
+export interface CertMismatch {
+  host: string;
+  fingerprint: string;
+  reason: string;
+}
+
 // 引擎 → UI 事件（对齐 types.Event）。
 export interface AppEvent {
-  kind: string; // status | webauth | tunnel | stats | log | error | sso-login | notice | servers
+  kind: string; // status | webauth | tunnel | stats | log | error | cert_mismatch | sso-login | notice | servers
   status?: ConnStatus;
   webauth?: WebAuthForm;
+  cert_mismatch?: CertMismatch;
   tunnel?: TunnelInfo;
   message?: string;
   url?: string;

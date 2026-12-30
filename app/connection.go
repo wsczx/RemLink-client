@@ -265,12 +265,8 @@ func (c *ConnectionManager) handleEvent(t *SessionRunner, e base.Event) bool {
 		if e.Status == base.StatusConnected || e.Status == base.StatusError || e.Status == base.StatusDisconnected {
 			c.connecting = false
 		}
-		if e.Status != prev && e.Status == base.StatusError {
-			msg := c.lastError
-			if msg == "" {
-				msg = "连接失败"
-			}
-			notices = append(notices, base.Notice{Level: "error", Text: msg})
+		if e.Status != prev && e.Status == base.StatusError && c.lastError != "" {
+			notices = append(notices, base.Notice{Level: "error", Text: c.lastError})
 		}
 	case "tunnel":
 		if e.Tunnel != nil {
@@ -278,6 +274,8 @@ func (c *ConnectionManager) handleEvent(t *SessionRunner, e base.Event) bool {
 		}
 	case "error":
 		c.lastError = e.Message
+	case "cert_mismatch":
+		c.lastError = ""
 	case "notice":
 		if e.Notice != nil {
 			notices = append(notices, *e.Notice)

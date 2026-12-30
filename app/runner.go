@@ -108,6 +108,13 @@ func (r *SessionRunner) Connect(ctx context.Context, server string) error {
 
 	_, err := session.InitAuth()
 	if err != nil {
+		var mismatch *base.CertMismatch
+		if errors.As(err, &mismatch) {
+			base.Warn("服务端证书与网关地址不一致，等待用户确认: ", err)
+			emit(r.events, base.Event{Kind: "cert_mismatch", CertMismatch: mismatch})
+			emit(r.events, base.Event{Kind: "status", Status: base.StatusError})
+			return err
+		}
 		base.Error("认证初始化失败: ", err)
 		emit(r.events, base.Event{Kind: "error", Message: "认证初始化失败: " + err.Error()})
 		emit(r.events, base.Event{Kind: "status", Status: base.StatusError})

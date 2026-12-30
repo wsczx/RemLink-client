@@ -43,6 +43,25 @@
             </main>
           </div>
         </div>
+        <n-modal :show="!!conn.certMismatch" preset="card" class="cert-modal"
+          title="服务端证书与网关地址不一致" :style="{ width: 'min(470px, 92vw)' }"
+          @update:show="onCertShow">
+          <template v-if="conn.certMismatch">
+            <p class="cert-lead">当前网关地址未包含在服务端证书 SAN 中，无法通过标准主机名校验。</p>
+            <div class="cert-detail">
+              <div><span>网关</span><strong class="mono">{{ conn.certMismatch.host }}</strong></div>
+              <div><span>原因</span><strong>{{ conn.certMismatch.reason }}</strong></div>
+              <div><span>证书指纹</span><strong class="mono">{{ conn.certMismatch.fingerprint }}</strong></div>
+            </div>
+            <p class="cert-warn">确认后仅对当前网关固定此证书指纹并继续连接；该网关后续更换证书需在「设置 → 安全 → 服务端证书指纹」重置信任。请核对服务端身份后再继续。</p>
+          </template>
+          <template #footer>
+            <div class="modal-actions">
+              <n-button @click="conn.cancelCertMismatch()">取消</n-button>
+              <n-button type="primary" @click="conn.acceptCertMismatch()">仍要连接</n-button>
+            </div>
+          </template>
+        </n-modal>
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -50,7 +69,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from "vue";
-import { NConfigProvider, NMessageProvider, NDialogProvider } from "naive-ui";
+import { NConfigProvider, NMessageProvider, NDialogProvider, NModal, NButton } from "naive-ui";
 import TitleBar from "./components/TitleBar.vue";
 import SideNav from "./components/SideNav.vue";
 import OverviewView from "./views/OverviewView.vue";
@@ -78,6 +97,10 @@ function toggleTheme() {
   themeMode.value = themeMode.value === "dark" ? "light" : "dark";
   localStorage.setItem("dark-mode", themeMode.value);
   applyTheme(themeMode.value);
+}
+
+function onCertShow(show: boolean) {
+  if (!show) conn.cancelCertMismatch();
 }
 
 let timer: number | undefined;
@@ -210,6 +233,56 @@ body {
   background-color: var(--modal-mask);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
+}
+
+.cert-lead,
+.cert-warn {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-regular);
+}
+
+.cert-warn {
+  margin-top: 12px;
+  color: var(--text-secondary);
+}
+
+.cert-detail {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cert-detail div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.cert-detail span {
+  color: var(--text-secondary);
+}
+
+.cert-detail strong {
+  color: var(--text-primary);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.cert-detail .mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 </style>
 

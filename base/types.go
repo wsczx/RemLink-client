@@ -163,12 +163,13 @@ type WebAuthForm struct {
 
 // 引擎 → UI 的事件通道载荷
 type Event struct {
-	Kind    string       `json:"kind"` // status | webauth | tunnel | stats | log | error | sso-login | notice | servers
-	Status  ConnStatus   `json:"status,omitempty"`
-	WebAuth *WebAuthForm `json:"webauth,omitempty"` // webauth: 原生认证表单（组选择/凭据/挑战码）
-	Tunnel  *TunnelInfo  `json:"tunnel,omitempty"`
-	Message string       `json:"message,omitempty"`
-	URL     string       `json:"url,omitempty"`    // sso-login: WebAuth 登录地址，由 app 层打开 webview
-	Notice  *Notice      `json:"notice,omitempty"` // notice: 通知中心条目
-	Stats   *TunnelStats `json:"stats,omitempty"`  // stats: 实时流量/通道统计
+	Kind         string        `json:"kind"` // status | webauth | tunnel | stats | log | error | cert_mismatch | sso-login | notice | servers
+	Status       ConnStatus    `json:"status,omitempty"`
+	WebAuth      *WebAuthForm  `json:"webauth,omitempty"`      // webauth: 原生认证表单（组选择/凭据/挑战码）
+	CertMismatch *CertMismatch `json:"cert_mismatch,omitempty"` // cert_mismatch: 正式 CA 证书与网关地址不一致
+	Tunnel       *TunnelInfo   `json:"tunnel,omitempty"`
+	Message      string        `json:"message,omitempty"`
+	URL          string        `json:"url,omitempty"`    // sso-login: WebAuth 登录地址，由 app 层打开 webview
+	Notice       *Notice       `json:"notice,omitempty"` // notice: 通知中心条目
+	Stats        *TunnelStats  `json:"stats,omitempty"`  // stats: 实时流量/通道统计
 }
