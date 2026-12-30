@@ -15,7 +15,7 @@
               class="id-username">（{{ portal.me.username }}）</span>
             <span class="id-live"><i></i>已连接</span>
           </div>
-          <div class="id-meta">
+          <div v-if="portal.me" class="id-meta">
             <span class="id-status" :class="statusOk ? 'ok' : 'bad'">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -42,6 +42,9 @@
               </svg>
               {{ authLabel }}
             </span>
+          </div>
+          <div v-else class="id-meta">
+            <span class="id-meta-item">{{ portal.loading ? "正在获取账户资料…" : "未获取到账户资料，请重新连接后重试" }}</span>
           </div>
         </div>
         <div class="id-stats">
@@ -164,7 +167,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { ClientService } from "../api/client";
 import { useConnectionStore } from "../stores/connection";
 import { useAuthStore } from "../stores/auth";
@@ -198,10 +201,13 @@ const expiryText = computed(() => {
   const t = formatTime(portal.me?.limittime);
   return t === "永久" ? "永久有效" : `有效期至 ${t}`;
 });
+const authLabels: Record<string, string> = {
+  local: "本地用户", ldap: "LDAP 用户", radius: "RADIUS 用户", wxwork: "企微用户",
+  feishu: "飞书用户", dingtalk: "钉钉用户", oidc: "OIDC 用户", external: "外部用户",
+};
 const authLabel = computed(() => {
-  const t = portal.me?.type;
-  if (!t || t === "local") return "本地用户";
-  return `${t} 用户`;
+  const t = String(portal.me?.type || "local");
+  return authLabels[t] || `${t} 用户`;
 });
 
 const connectingText = computed(() => {
@@ -238,7 +244,18 @@ function formatTime(raw: unknown): string {
   return Number.isFinite(ms) ? new Date(ms).toLocaleDateString() : "永久";
 }
 
-onMounted(loadStatus);
+let portalRetry: ReturnType<typeof setInterval> | null = null;
+function refreshPortal() {
+  if (conn.connected && !portal.me && !portal.loading) void portal.load();
+}
+onMounted(() => {
+  loadStatus();
+  refreshPortal();
+  portalRetry = window.setInterval(refreshPortal, 60000);
+});
+onUnmounted(() => {
+  if (portalRetry) window.clearInterval(portalRetry);
+});
 watch(() => conn.status, loadStatus);
 </script>
 
