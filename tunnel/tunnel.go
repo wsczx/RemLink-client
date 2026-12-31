@@ -5,9 +5,11 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 
 	"remlink-client/base"
@@ -40,6 +42,10 @@ func InitHeaders() {
 	// Payload + 8 + 加密扩展位 + TCP或UDP头 + IP头 最好小于 1500，这里参考 AnyConnect 设置
 	reqHeaders["X-CSTP-MTU"] = "1399"
 	reqHeaders["X-CSTP-Base-MTU"] = "1399"
+	// 移动端显式声明，不依赖服务端按设备类型推断
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		reqHeaders["X-CSTP-License"] = "mobile"
+	}
 }
 
 func initTunnel(sess *session.Session) error {
@@ -98,7 +104,15 @@ func SetupTunnel(sess *session.Session) error {
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		reason := ""
+		if b, err := io.ReadAll(io.LimitReader(resp.Body, 200)); err == nil {
+			reason = strings.TrimSpace(string(b))
+		}
+		base.Warn("隧道协商失败: ", resp.Status, " 原因=", reason, " 会话令牌长度=", len(sess.SessionToken()))
 		session.Conn.Close()
+		if reason != "" {
+			return fmt.Errorf("tunnel negotiation failed %s: %s", resp.Status, reason)
+		}
 		return fmt.Errorf("tunnel negotiation failed %s", resp.Status)
 	}
 	// 协商成功，读取服务端返回的配置

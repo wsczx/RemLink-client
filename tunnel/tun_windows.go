@@ -13,6 +13,7 @@ import (
 	"golang.zx2c4.com/wintun"
 
 	"remlink-client/base"
+	"remlink-client/session"
 )
 
 const (
@@ -238,4 +239,8 @@ func (rate *rateJuggler) update(packetLen uint64) {
 		rate.nextByteCount.Store(0)
 		rate.changing.Store(false)
 	}
+}
+
+func setupTUNDevice(cSess *session.ConnSession) (Device, error) {
+	return CreateTUN(cSess.TunName, cSess.MTU)
 }

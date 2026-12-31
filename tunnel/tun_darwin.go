@@ -17,6 +17,7 @@ import (
 	"unsafe"
 
 	"remlink-client/base"
+	"remlink-client/session"
 
 	"golang.org/x/net/ipv6"
 	"golang.org/x/sys/unix"
@@ -303,4 +304,8 @@ func (tun *NativeTun) operateOnFd(fn func(fd uintptr)) {
 	if err != nil {
 		tun.errors <- fmt.Errorf("unable to control sysconn for tunfile: %s", err.Error())
 	}
+}
+
+func setupTUNDevice(cSess *session.ConnSession) (Device, error) {
+	return CreateTUN(cSess.TunName, cSess.MTU)
 }

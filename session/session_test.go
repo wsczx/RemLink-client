@@ -86,10 +86,8 @@ func TestSessionOwnsConnState(t *testing.T) {
 func TestSessionConcurrentState(t *testing.T) {
 	sess := NewSession()
 	var wg sync.WaitGroup
-	for i := 0; i < 20; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 20 {
+		wg.Go(func() {
 			sess.MarkReconfigure()
 			sess.MarkServerClose()
 			sess.MarkActiveClose()
@@ -102,7 +100,7 @@ func TestSessionConcurrentState(t *testing.T) {
 			_ = sess.PreMasterSecret()
 			_ = sess.CSess()
 			sess.NewConnSession(&http.Header{}).Close()
-		}()
+		})
 	}
 	wg.Wait()
 }

@@ -373,7 +373,7 @@ func validateResolvConf(content string) error {
 	if len(content) > 64<<10 {
 		return errors.New("resolv.conf 内容过大")
 	}
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		l := strings.TrimSpace(line)
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue

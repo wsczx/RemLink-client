@@ -278,7 +278,6 @@ func execCmd(args []string) error {
 		cmd.SysProcAttr = &windows.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 		// reset env
 		cmd.Env = []string{"Path=C:\\WINDOWS\\system32;C:\\WINDOWS"}
-		// println(strings.Join(cmd.Env, "\n"))
 		stdoutStderr, err := cmd.CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("%s %s %s", err, cmd.String(), string(stdoutStderr))

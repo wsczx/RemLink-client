@@ -1,3 +1,5 @@
+//go:build linux && !android
+
 /* SPDX-License-Identifier: MIT
  *
  * Copyright (C) 2017-2023 WireGuard LLC. All Rights Reserved.
@@ -21,6 +23,7 @@ import (
 	"golang.org/x/net/ipv6"
 	"golang.org/x/sys/unix"
 	"remlink-client/base"
+	"remlink-client/session"
 	"remlink-client/tunnel/rwcancel"
 )
 
@@ -445,4 +448,8 @@ func CreateUnmonitoredTUNFromFD(fd int) (Device, string, error) {
 		return nil, "", err
 	}
 	return tun, name, nil
+}
+
+func setupTUNDevice(cSess *session.ConnSession) (Device, error) {
+	return CreateTUN(cSess.TunName, cSess.MTU)
 }

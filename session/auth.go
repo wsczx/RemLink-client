@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"remlink-client/base"
+	"remlink-client/platform"
 	"remlink-client/utils"
 
 	"github.com/elastic/go-sysinfo"
@@ -75,7 +76,16 @@ func InitProfile() {
 
 	prof.UniqueIdGlobal = base.DeviceID()
 
-	host, _ := sysinfo.Host()
+	if runtime.GOOS == "android" {
+		prof.DeviceType, prof.PlatformVersion = platform.DeviceInfo()
+		return
+	}
+	host, err := sysinfo.Host()
+	if err != nil || host == nil {
+		prof.DeviceType = runtime.GOOS
+		prof.PlatformVersion = runtime.GOARCH
+		return
+	}
 	info := host.Info()
 	os := info.OS
 	prof.DeviceType = os.Name
@@ -107,6 +117,9 @@ func Dial() error {
 			base.Info("未加载客户端证书（当前无已导入证书）")
 		}
 	}
+	if Conn != nil {
+		_ = Conn.Close()
+	}
 	var err error
 	Conn, err = tls.DialWithDialer(&net.Dialer{Timeout: 6 * time.Second}, "tcp", prof.HostWithPort, &config)
 	if err != nil {
@@ -126,6 +139,10 @@ func certSubject(cert *tls.Certificate) string {
 
 // 发起 init 协商并读取服务端 WebAuth 入口
 func InitAuth() (*DTD, error) {
+	// Android 启动时 InitProfile 先于 Java 侧 attach，机型当时拿不到，认证时刷新
+	if runtime.GOOS == "android" {
+		prof.DeviceType, prof.PlatformVersion = platform.DeviceInfo()
+	}
 	if err := Dial(); err != nil {
 		return nil, err
 	}
@@ -210,6 +227,13 @@ func postTemplate(typ int, dtd *DTD) error {
 		return xml.Unmarshal(body, dtd)
 	}
 	Conn.Close()
+	detail := strings.TrimSpace(string(body))
+	if len(detail) > 200 {
+		detail = detail[:200]
+	}
+	if detail != "" {
+		return fmt.Errorf("auth error %s: %s", resp.Status, detail)
+	}
 	return fmt.Errorf("auth error %s", resp.Status)
 }
 

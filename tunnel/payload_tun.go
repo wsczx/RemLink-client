@@ -23,7 +23,7 @@ func setupTun(cSess *session.ConnSession) error {
 	default:
 		cSess.TunName = "remlink"
 	}
-	dev, err := CreateTUN(cSess.TunName, cSess.MTU)
+	dev, err := setupTUNDevice(cSess)
 	if err != nil {
 		base.Error("failed to creates a new tun interface")
 		return err

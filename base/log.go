@@ -74,11 +74,11 @@ func LogTail(n int) string {
 func initLog() {
 	logOnce.Do(func() {
 		dir, err := os.UserCacheDir()
-		if err != nil || dir == "" {
+		if err != nil || dir == "" || os.MkdirAll(dir, 0o700) != nil {
 			dir = os.TempDir()
 		}
 		logPath = filepath.Join(dir, "remlink-client.log")
-		f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
 			logOut = os.Stderr
 			return

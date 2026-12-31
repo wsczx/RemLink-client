@@ -167,7 +167,7 @@ func webAuthDo(method, path, state string, payload map[string]string) (*WebAuthS
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "remlink-client")
+	req.Header.Set("User-Agent", base.Cfg.AgentUA())
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

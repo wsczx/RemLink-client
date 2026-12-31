@@ -1,3 +1,5 @@
+//go:build linux && !android
+
 package tunnel
 
 import (
@@ -401,7 +403,7 @@ func GetLocalInterface() error {
 }
 
 func delAllRoute(route *netlink.Route) {
-	for i := 0; i < 64; i++ {
+	for range 64 {
 		if err := routeDel(route); err != nil {
 			return
 		}

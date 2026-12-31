@@ -2,6 +2,7 @@ package base
 
 import (
 	"crypto/tls"
+	"runtime"
 	"sync"
 )
 
@@ -68,6 +69,11 @@ func (c *RuntimeConfig) AgentName() string {
 		return "remlink-client"
 	}
 	return c.agentName
+}
+
+// 协议请求 UA：客户端名/版本 + 平台，服务端据此判定移动端能力
+func (c *RuntimeConfig) AgentUA() string {
+	return c.AgentName() + "/" + c.AgentVersion() + " (" + runtime.GOOS + ")"
 }
 
 func (c *RuntimeConfig) SetLogLevel(level string) {
