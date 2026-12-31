@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"remlink-client/base"
+	"remlink-client/platform"
+	"remlink-client/runner"
 	"remlink-client/session"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -22,7 +24,7 @@ type ConnectionManager struct {
 
 	mu          sync.Mutex
 	connecting  bool
-	tunnel      *SessionRunner
+	tunnel      *runner.SessionRunner
 	status      base.ConnStatus
 	lastTunnel  *base.TunnelInfo
 	connectedAt time.Time
@@ -89,7 +91,7 @@ func (c *ConnectionManager) connectWithForm(raw string, forceForm bool) (string,
 			c.connecting = false
 			c.mu.Unlock()
 		}()
-		t := newSessionRunner(c.sess)
+		t := runner.New(c.sess)
 		cfg := c.svc.Config.Get()
 		t.SetDTLS(cfg.Transport != "tcp")
 		t.SetRememberLogin(cfg.RememberLogin)
@@ -129,6 +131,7 @@ func (c *ConnectionManager) disconnect() error {
 	if t != nil {
 		_ = t.Disconnect()
 	}
+	platform.CloseVPN()
 	return nil
 }
 
@@ -140,6 +143,13 @@ func (c *ConnectionManager) submitAuth(answers map[string]string) error {
 		return errors.New("连接未就绪")
 	}
 	return t.Submit(answers)
+}
+
+func (c *ConnectionManager) renewPortalSession() bool {
+	c.mu.Lock()
+	t := c.tunnel
+	c.mu.Unlock()
+	return t != nil && t.RenewPortalSession()
 }
 
 func (c *ConnectionManager) isConnected() bool {
@@ -221,7 +231,7 @@ func (c *ConnectionManager) runDiagnostics() (map[string]any, error) {
 	c.mu.Unlock()
 	last := c.svc.Config.Get().LastServer
 	if t == nil {
-		return (&SessionRunner{sess: c.sess}).RunDiagnostics(last)
+		return runner.New(c.sess).RunDiagnostics(last)
 	}
 	return t.RunDiagnostics(last)
 }
@@ -244,7 +254,7 @@ func (c *ConnectionManager) addNotice(level, text string) {
 	}
 }
 
-func (c *ConnectionManager) handleEvent(t *SessionRunner, e base.Event) bool {
+func (c *ConnectionManager) handleEvent(t *runner.SessionRunner, e base.Event) bool {
 	c.mu.Lock()
 	if c.tunnel != t {
 		c.mu.Unlock()
@@ -313,6 +323,7 @@ func (c *ConnectionManager) handleEvent(t *SessionRunner, e base.Event) bool {
 		c.mu.Unlock()
 		// 终态后主动收尾，避免重连/断开事件残留与 goroutine 悬挂
 		_ = t.Disconnect()
+		platform.CloseVPN()
 	}
 	return true
 }

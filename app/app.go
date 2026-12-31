@@ -4,11 +4,13 @@ package app
 import (
 	"encoding/base64"
 	"errors"
+	"io"
 	"runtime"
 	"strings"
 	"sync"
 
 	"remlink-client/base"
+	"remlink-client/platform"
 	"remlink-client/session"
 	"remlink-client/tunnel"
 
@@ -44,6 +46,7 @@ func New() *ClientService {
 	svc.Portal.lastServer = func() string {
 		return svc.Config.Get().LastServer
 	}
+	svc.Portal.renew = s.conn.renewPortalSession
 	win.onWebAuthClose = func() {
 		switch s.conn.getStatus()["status"] {
 		case base.StatusConnecting, base.StatusNeedAuth, base.StatusReconnecting:
@@ -72,8 +75,9 @@ func (s *ClientService) Init() error {
 	}
 	base.SetVerifyPeerCert(base.VerifyServerCert)
 	base.SetClientCert(base.ClientCertificate)
-	base.SetLogOutput(base.LogWriter())
+	base.SetLogOutput(io.MultiWriter(base.LogWriter(), platform.LogcatWriter()))
 	s.startSSOCallback()
+	initPlatformSSO(s)
 	return nil
 }
 
@@ -277,7 +281,6 @@ func (s *ClientService) Disconnect() error {
 
 func (s *ClientService) Minimize()                { s.win.minimize() }
 func (s *ClientService) CloseWindow()             { s.win.closeWindow(s) }
-func (s *ClientService) OpenPortal() error        { return s.win.openPortal() }
 func (s *ClientService) OpenApp(url string) error { return s.win.openApp(url) }
 
 func (s *ClientService) GetNotices() []base.Notice {

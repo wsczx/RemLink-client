@@ -1,4 +1,4 @@
-package app
+package runner
 
 import (
 	"context"
@@ -39,7 +39,7 @@ func TestDoIdentifyUsesCurrentUsername(t *testing.T) {
 	session.SetServer(u.Host, u.Host)
 	session.ResetPortalClient()
 
-	newRunner := func() *SessionRunner { return newSessionRunner(session.NewSession()) }
+	newRunner := func() *SessionRunner { return New(session.NewSession()) }
 	deadline := func() *time.Timer { return time.NewTimer(5 * time.Second) }
 
 	t.Run("保存的用户名自动识别", func(t *testing.T) {

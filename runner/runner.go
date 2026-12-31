@@ -1,4 +1,4 @@
-package app
+package runner
 
 import (
 	"context"
@@ -34,7 +34,7 @@ type SessionRunner struct {
 	answersCh      chan map[string]string // 原生认证表单：UI 提交答案后写入，唤醒 WebAuth 状态机
 }
 
-func newSessionRunner(sess *session.Session) *SessionRunner {
+func New(sess *session.Session) *SessionRunner {
 	return &SessionRunner{
 		sess:       sess,
 		events:     make(chan base.Event, 64),
@@ -89,6 +89,8 @@ func (r *SessionRunner) Connect(ctx context.Context, server string) error {
 	base.Cfg.SetTransport(!r.dtlsEnabled, "remlink-client")
 	base.InitLog()
 	session.ResetPortalClient()
+	session.SetSsoToken("")
+	session.Sess.SetSessionToken("")
 
 	base.Info("开始连接 ", server, " DTLS=", r.dtlsEnabled, " 自动填=", r.rememberLogin && !r.forceForm)
 
@@ -105,6 +107,7 @@ func (r *SessionRunner) Connect(ctx context.Context, server string) error {
 
 	emit(r.events, base.Event{Kind: "status", Status: base.StatusConnecting})
 	emit(r.events, base.Event{Kind: "log", Message: "正在与网关进行身份认证…"})
+	r.drainPending()
 
 	_, err := session.InitAuth()
 	if err != nil {
@@ -155,11 +158,20 @@ func (r *SessionRunner) Connect(ctx context.Context, server string) error {
 // 90s 看门狗防止认证/建隧道阻塞时无限转圈
 func (r *SessionRunner) buildTunnel(ctx context.Context) error {
 	done := make(chan error, 1)
-	r.wg.Add(1)
-	go func() {
-		defer r.wg.Done()
+	r.wg.Go(func() {
+		if err := session.Dial(); err != nil {
+			base.Error("重拨认证连接失败: ", err)
+			done <- err
+			return
+		}
 		if session.SsoToken() != "" {
 			manifest, err := session.SSOAuth()
+			if err != nil && isAbortedConn(err) {
+				base.Warn("SSO 交换连接中断，重拨后重试: ", err)
+				if derr := session.Dial(); derr == nil {
+					manifest, err = session.SSOAuth()
+				}
+			}
 			if err != nil {
 				base.Error("SSOAuth 提交失败: ", err)
 				done <- err
@@ -171,7 +183,14 @@ func (r *SessionRunner) buildTunnel(ctx context.Context) error {
 		}
 		base.Info("认证成功，正在建立安全隧道")
 		emit(r.events, base.Event{Kind: "log", Message: "认证成功，正在建立安全隧道…"})
-		if err := tunnel.SetupTunnel(r.sess); err != nil {
+		err := tunnel.SetupTunnel(r.sess)
+		if err != nil && isAbortedConn(err) {
+			base.Warn("隧道协商连接中断，重拨后重试: ", err)
+			if derr := session.Dial(); derr == nil {
+				err = tunnel.SetupTunnel(r.sess)
+			}
+		}
+		if err != nil {
 			base.Error("建立安全隧道失败: ", err)
 			done <- err
 			return
@@ -187,7 +206,7 @@ func (r *SessionRunner) buildTunnel(ctx context.Context) error {
 		r.emitConnected()
 		go r.watch(ctx)
 		done <- nil
-	}()
+	})
 
 	watchdog := time.NewTimer(90 * time.Second)
 	defer watchdog.Stop()
@@ -248,9 +267,26 @@ func (r *SessionRunner) SubmitSSOToken(token string) error {
 	}
 }
 
+// 清掉上次连接遗留的表单答案与 SSO 令牌，避免被本次认证误消费
+func (r *SessionRunner) drainPending() {
+	for {
+		select {
+		case <-r.answersCh:
+		case <-r.ssoTokenCh:
+		default:
+			return
+		}
+	}
+}
+
 func (r *SessionRunner) Submit(answers map[string]string) error {
 	if r.answersCh == nil {
 		return nil
+	}
+	// 通道里只能有一份待消费答案，新的提交顶替旧的
+	select {
+	case <-r.answersCh:
+	default:
 	}
 	select {
 	case r.answersCh <- answers:
@@ -292,9 +328,24 @@ func (r *SessionRunner) Disconnect() error {
 				_ = session.Conn.Close()
 			}
 		}()
+		session.SetSsoToken("")
+		session.Sess.SetSessionToken("")
 		emit(r.events, base.Event{Kind: "status", Status: base.StatusDisconnected})
 	})
 	return nil
+}
+
+func isAbortedConn(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	for _, k := range []string{"software caused connection abort", "connection reset", "broken pipe", "use of closed network connection", "eof"} {
+		if strings.Contains(s, k) {
+			return true
+		}
+	}
+	return false
 }
 
 func emit(ch chan base.Event, e base.Event) {

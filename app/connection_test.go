@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"remlink-client/base"
+	"remlink-client/runner"
 	"remlink-client/session"
 )
 
 func TestConnectionManagerHandleEvent(t *testing.T) {
 	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
 	c.connecting = true
-	tunnel := newSessionRunner(c.sess)
+	tunnel := runner.New(c.sess)
 	c.tunnel = tunnel
 
 	c.handleEvent(tunnel, base.Event{Kind: "status", Status: base.StatusConnecting})
@@ -39,7 +40,7 @@ func TestConnectionManagerHandleEvent(t *testing.T) {
 func TestHandleEventOnlyErrorsBecomeNotices(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
-	tunnel := newSessionRunner(c.sess)
+	tunnel := runner.New(c.sess)
 	c.tunnel = tunnel
 
 	for _, e := range []base.Event{
@@ -64,10 +65,10 @@ func TestHandleEventOnlyErrorsBecomeNotices(t *testing.T) {
 func TestConnectionManagerIgnoresStaleTunnel(t *testing.T) {
 	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
 	c.connecting = true
-	active := newSessionRunner(c.sess)
+	active := runner.New(c.sess)
 	c.tunnel = active
 
-	c.handleEvent(newSessionRunner(session.NewSession()), base.Event{Kind: "status", Status: base.StatusConnected})
+	c.handleEvent(runner.New(session.NewSession()), base.Event{Kind: "status", Status: base.StatusConnected})
 	if c.status != base.StatusIdle || c.tunnel != active {
 		t.Fatalf("stale event leaked: status=%s", c.status)
 	}
@@ -76,7 +77,7 @@ func TestConnectionManagerIgnoresStaleTunnel(t *testing.T) {
 func TestConnectionManagerDisconnectIsConcurrentSafe(t *testing.T) {
 	c := newConnectionManager(Services{Config: base.NewConfig()}, &WindowManager{}, session.NewSession())
 	c.connecting = true
-	c.tunnel = newSessionRunner(c.sess)
+	c.tunnel = runner.New(c.sess)
 	var wg sync.WaitGroup
 	for i := 0; i < 10; i++ {
 		wg.Add(1)

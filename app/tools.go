@@ -9,69 +9,12 @@ import (
 	"strings"
 	"time"
 
-	sysinfo "github.com/elastic/go-sysinfo"
-	"github.com/jackpal/gateway"
 	"remlink-client/base"
-	"remlink-client/session"
+	"remlink-client/runner"
 	"remlink-client/tunnel"
 )
 
-type ifaceInfo struct {
-	Name string   `json:"name"`
-	MAC  string   `json:"mac"`
-	IPs  []string `json:"ips"`
-}
-
-func localInfo() map[string]any {
-	res := map[string]any{
-		"os":        runtime.GOOS,
-		"arch":      runtime.GOARCH,
-		"version":   base.Version(),
-		"device_id": session.DeviceID(),
-		"hostname":  "",
-		"os_name":   "",
-	}
-	if h, err := sysinfo.Host(); err == nil {
-		info := h.Info()
-		res["hostname"] = info.Hostname
-		if info.OS != nil {
-			parts := []string{info.OS.Name}
-			if info.OS.Version != "" {
-				parts = append(parts, info.OS.Version)
-			}
-			res["os_name"] = strings.Join(parts, " ")
-		}
-	}
-	if gw, err := gateway.DiscoverGateway(); err == nil {
-		res["gateway"] = gw.String()
-	}
-	if ip, err := gateway.DiscoverInterface(); err == nil {
-		res["local_ip"] = ip.String()
-	}
-	if ifaces, err := net.Interfaces(); err == nil {
-		list := make([]ifaceInfo, 0, len(ifaces))
-		for _, iface := range ifaces {
-			if iface.Flags&net.FlagUp == 0 {
-				continue
-			}
-			addrs, err := iface.Addrs()
-			if err != nil || len(addrs) == 0 {
-				continue
-			}
-			ips := make([]string, 0, len(addrs))
-			for _, a := range addrs {
-				if ipnet, ok := a.(*net.IPNet); ok {
-					ips = append(ips, ipnet.IP.String())
-				}
-			}
-			list = append(list, ifaceInfo{Name: iface.Name, MAC: iface.HardwareAddr.String(), IPs: ips})
-		}
-		res["interfaces"] = list
-	}
-	return res
-}
-
-func (s *ClientService) LocalInfo() map[string]any { return localInfo() }
+func (s *ClientService) LocalInfo() map[string]any { return runner.LocalInfo() }
 
 func (s *ClientService) FlushDNS() error {
 	var cmd *exec.Cmd
@@ -135,7 +78,7 @@ func (s *ClientService) ExportDiagnostics() (string, error) {
 	var b strings.Builder
 	b.WriteString("=== RemLink 客户端诊断报告 ===\n")
 	fmt.Fprintf(&b, "生成时间: %s\n\n", time.Now().Format("2006-01-02 15:04:05"))
-	info := localInfo()
+	info := runner.LocalInfo()
 	b.WriteString("[本机信息]\n")
 	for _, k := range []string{"os", "arch", "os_name", "hostname", "version", "local_ip", "gateway"} {
 		if v, ok := info[k]; ok {

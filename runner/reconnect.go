@@ -1,8 +1,9 @@
-package app
+package runner
 
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -37,7 +38,7 @@ func (r *SessionRunner) watch(ctx context.Context) {
 
 	// X-CSTP-Rekey-Time 到期主动带原 token 重建隧道（new-tunnel）
 	var rekeyCancel context.CancelFunc
-	if cSess != nil && cSess.RekeyTime > 0 && strings.EqualFold(cSess.RekeyMethod, "new-tunnel") {
+	if cSess.RekeyTime > 0 && strings.EqualFold(cSess.RekeyMethod, "new-tunnel") {
 		rekeyCtx, cancel := context.WithCancel(ctx)
 		rekeyCancel = cancel
 		rc := cSess
@@ -69,17 +70,13 @@ func (r *SessionRunner) watch(ctx context.Context) {
 	base.Info("隧道中断，ActiveClose=", r.sess.ActiveClose(),
 		" ServerClose=", r.sess.ServerClose(), " Reconfigure=", r.sess.Reconfigure())
 	if r.sess.ServerClose() {
-		if cSess != nil {
-			tunnel.ResetRoutes(cSess)
-		}
+		tunnel.ResetRoutes(cSess)
 		emit(r.events, base.Event{Kind: "error", Message: "服务端已断开连接"})
 		emit(r.events, base.Event{Kind: "status", Status: base.StatusDisconnected})
 		return
 	}
 	if r.sess.Reconfigure() || reconfigure {
-		if cSess != nil {
-			tunnel.ResetRoutes(cSess)
-		}
+		tunnel.ResetRoutes(cSess)
 		emit(r.events, base.Event{Kind: "status", Status: base.StatusReconnecting})
 		emit(r.events, base.Event{Kind: "log", Message: "服务端配置已更新，正在重连获取新策略…"})
 		if r.reconnectWithToken(ctx, 3, 1*time.Second) {
@@ -91,7 +88,12 @@ func (r *SessionRunner) watch(ctx context.Context) {
 
 	emit(r.events, base.Event{Kind: "status", Status: base.StatusReconnecting})
 	emit(r.events, base.Event{Kind: "log", Message: "连接中断，正在自动重连…"})
-	if r.reconnectWithToken(ctx, 5, 2*time.Second) {
+	// 锁屏断网恢复较慢，手机端拉长重试窗口覆盖整个锁屏期
+	maxRetry := 5
+	if runtime.GOOS == "android" {
+		maxRetry = 20
+	}
+	if r.reconnectWithToken(ctx, maxRetry, 2*time.Second) {
 		go r.watch(ctx)
 	}
 }
@@ -127,6 +129,12 @@ func (r *SessionRunner) reconnectWithToken(ctx context.Context, maxRetry int, ba
 			emit(r.events, base.Event{Kind: "status", Status: base.StatusDisconnected})
 			return false
 		}
+		// 授权类失败重试也不会成功，直接回到断开态等用户处理
+		if strings.Contains(err.Error(), "授权") || strings.Contains(err.Error(), "拒绝建立 TUN") {
+			emit(r.events, base.Event{Kind: "error", Message: err.Error()})
+			emit(r.events, base.Event{Kind: "status", Status: base.StatusDisconnected})
+			return false
+		}
 		if backoff < maxBackoff {
 			backoff *= 2
 			if backoff > maxBackoff {
@@ -138,6 +146,26 @@ func (r *SessionRunner) reconnectWithToken(ctx context.Context, maxRetry int, ba
 	emit(r.events, base.Event{Kind: "status", Status: base.StatusDisconnected})
 	return false
 }
+
+// 门户令牌被服务端吊销（门户登出、SSO 分组变更）后隧道仍在，带原 session-token 重建一次换取新门户 cookie
+func (r *SessionRunner) RenewPortalSession() bool {
+	cSess := r.sess.CSess()
+	if cSess == nil || r.sess.ActiveClose() {
+		return false
+	}
+	base.Info("门户会话已失效，重建隧道刷新门户 cookie")
+	r.sess.MarkReconfigure()
+	cSess.Close()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(300 * time.Millisecond)
+		if r.sess.CSess() != cSess && r.hasPortalSessionCookie() {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *SessionRunner) retryTunnel() error {
 	if err := tunnel.GetLocalInterface(); err != nil {
 		return err

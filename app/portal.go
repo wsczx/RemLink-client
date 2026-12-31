@@ -22,6 +22,7 @@ var errNotConnected = errors.New("请先连接网关后再使用门户功能")
 type PortalManager struct {
 	connected  func() bool
 	lastServer func() string
+	renew      func() bool // 门户 cookie 失效时重建隧道换取新 cookie
 }
 
 // 构造门户管理器
@@ -68,12 +69,23 @@ func (p *PortalManager) get(path string, out any) error {
 		return err
 	}
 	setPortalAgent(req)
-	resp, err := session.PortalClient().Do(req)
+	resp, err := p.send(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	return decodePortal(path, resp, out)
+}
+
+// 门户会话被吊销返回 401 时重建隧道刷新 cookie 后重试一次
+func (p *PortalManager) send(req *http.Request) (*http.Response, error) {
+	resp, err := session.PortalClient().Do(req)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || p.renew == nil {
+		return resp, err
+	}
+	resp.Body.Close()
+	p.renew()
+	return session.PortalClient().Do(req)
 }
 
 func (p *PortalManager) post(path string, payload any, out any) error {
@@ -96,7 +108,7 @@ func (p *PortalManager) post(path string, payload any, out any) error {
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := session.PortalClient().Do(req)
+	resp, err := p.send(req)
 	if err != nil {
 		return err
 	}

@@ -1,9 +1,10 @@
-package app
+package runner
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -214,12 +215,7 @@ func (r *SessionRunner) doIdentify(ctx context.Context, state string, deadline *
 }
 
 func contains(list []string, target string) bool {
-	for _, s := range list {
-		if s == target {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, target)
 }
 
 // waitAnswers 阻塞等待 UI 提交表单答案（Submit 写入 answersCh）

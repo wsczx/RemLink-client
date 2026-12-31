@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"remlink-client/base"
+	"remlink-client/platform"
 	"remlink-client/session"
 	"remlink-client/ui"
 
@@ -123,6 +124,9 @@ func clearWebViewCacheOnStart() {
 
 // 弹出系统保存对话框并直接写证书，避免 WebView 下载弹窗与不确定的下载目录
 func (w *WindowManager) saveCertFile(data []byte, name string) (string, error) {
+	if runtime.GOOS == "android" {
+		return platform.SaveCertFile(data, name)
+	}
 	if w.wailsApp == nil {
 		return "", errors.New("窗口尚未就绪")
 	}
@@ -224,16 +228,13 @@ func (w *WindowManager) start(svc *ClientService) error {
 	})
 
 	tray := wailsApp.SystemTray.New()
-	tray.SetIcon(ui.Icon())
+	tray.SetIcon(ui.TrayIcon())
 	tray.SetTooltip("RemLink：未连接")
 	tray.SetMenu(application.NewMenuFromItems(
 		application.NewMenuItem("显示窗口").OnClick(func(*application.Context) {
 			main.SetURL("/")
 			main.Show()
 			main.Focus()
-		}),
-		application.NewMenuItem("进入门户").OnClick(func(*application.Context) {
-			_ = svc.OpenPortal()
 		}),
 		application.NewMenuItem("断开连接").OnClick(func(*application.Context) {
 			_ = svc.Disconnect()
@@ -344,26 +345,6 @@ func (w *WindowManager) portalWindow() (*application.WebviewWindow, error) {
 	return created, nil
 }
 
-func (w *WindowManager) openPortal() error {
-	w.mu.Lock()
-	u := w.portalURL
-	lastBase := w.lastBase
-	w.mu.Unlock()
-	if u == "" {
-		u = lastBase + "/ui/#/portal"
-	}
-	win, err := w.portalWindow()
-	if err != nil {
-		return err
-	}
-	w.ui(func() {
-		win.Show()
-		win.Focus()
-		win.SetURL(u)
-	})
-	return nil
-}
-
 func (w *WindowManager) openApp(raw string) error {
 	if raw == "" {
 		return errors.New("应用地址为空")
@@ -378,6 +359,10 @@ func (w *WindowManager) openApp(raw string) error {
 			raw = u.String()
 		}
 	}
+	if runtime.GOOS == "android" {
+		fingerprint := base.TrustedFingerprint(session.HostWithPort())
+		return platform.OpenWebVpn(raw, fingerprint)
+	}
 	win, err := w.portalWindow()
 	if err != nil {
 		return err
@@ -391,6 +376,10 @@ func (w *WindowManager) openApp(raw string) error {
 }
 
 func (w *WindowManager) openWebAuth(u string) {
+	if runtime.GOOS == "android" {
+		openSystemSSO(u)
+		return
+	}
 	w.ui(func() {
 		w.mu.Lock()
 		app := w.wailsApp
