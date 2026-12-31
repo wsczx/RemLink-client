@@ -4,9 +4,24 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# 签名凭据与 keystore 同放 signing/keystore.env（只含 ANDROID_KEYSTORE_PASSWORD），容器环境变量可覆盖
+if [ -f "$ROOT/signing/keystore.env" ]; then
+  . "$ROOT/signing/keystore.env"
+  export ANDROID_KEYSTORE_PASSWORD
+fi
+# keystore 路径与 alias 容器内固定，key 密码与 store 密码生成时相同
+ANDROID_KEYSTORE_FILE="${ANDROID_KEYSTORE_FILE:-/app/signing/remlink-build.keystore}"
+ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS:-remlink}"
+ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+export ANDROID_KEYSTORE_FILE ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
+
 # 签名漂移会导致企微登记失效与无法覆盖升级，keystore 缺失一律拒绝构建，不回退现生成 keystore
-if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] || [ ! -f "$ANDROID_KEYSTORE_FILE" ]; then
+if [ ! -f "$ANDROID_KEYSTORE_FILE" ]; then
   echo "错误：缺少固定签名 keystore（signing/remlink-build.keystore），签名漂移会导致企微登记失效与无法覆盖升级，拒绝构建" >&2
+  exit 1
+fi
+if [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
+  echo "错误：缺少签名密码。恢复 keystore 时应一并恢复 signing/keystore.env（含 ANDROID_KEYSTORE_PASSWORD），或手工创建该文件" >&2
   exit 1
 fi
 

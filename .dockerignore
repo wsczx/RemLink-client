@@ -1,0 +1,5 @@
+.git
+signing/
+artifact-dist/
+build/
+*.keystore

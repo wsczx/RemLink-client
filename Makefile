@@ -39,11 +39,7 @@ ANDROID_DOCKER := docker run --rm --user "$(shell id -u):$(shell id -g)" \
   -e ANDROID_NDK_HOME=/opt/android-sdk/ndk/29.0.14206865 \
   -e GRADLE_USER_HOME=/tmp/.gradle \
   -e HOME=/tmp/.home -e ANDROID_USER_HOME=/tmp/.android \
-  -e HOST_UID="$(shell id -u)" -e HOST_GID="$(shell id -g)" \
-  -e ANDROID_KEYSTORE_FILE=/app/signing/remlink-build.keystore \
-  -e ANDROID_KEYSTORE_PASSWORD=remlink2026 \
-  -e ANDROID_KEY_ALIAS=remlink \
-  -e ANDROID_KEY_PASSWORD=remlink2026
+  -e HOST_UID="$(shell id -u)" -e HOST_GID="$(shell id -g)"
 
 ## 缺镜像时在宿主侧自动构建 Android 编译镜像（脚本在容器内执行，不能自带 docker 检查）
 android-image:

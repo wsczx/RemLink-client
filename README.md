@@ -236,6 +236,8 @@ make release    # 构建各平台产物、打 tag、创建 GitHub Release 并同
 
 依赖 `docker`、`gh`（已登录或 `GH_TOKEN`）、`jq`；Gitee 同步可选，需配置 `GITEE_TOKEN` 或 `git config gitee.token`，可用 `TARGETS="windows/amd64" make release` 指定平台。详见 `scripts/local-release.sh`。
 
+Android 构建需要固定签名 keystore（`signing/remlink-build.keystore`）与其凭据文件 `signing/keystore.env`（含 `ANDROID_KEYSTORE_PASSWORD`/`ANDROID_KEY_PASSWORD`）；`scripts/gen_keystore.sh` 首次生成时会自动写入凭据文件。
+
 ## 相关项目
 
 - 服务端：[wsczx/RemLink](https://github.com/wsczx/RemLink)
