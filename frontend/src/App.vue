@@ -2,7 +2,8 @@
   <n-config-provider :theme="theme" :theme-overrides="overrides">
     <n-message-provider>
       <n-dialog-provider>
-        <div class="app-shell">
+        <MobileLayout v-if="isMobile" :theme-mode="themeMode" @toggle-theme="toggleTheme" />
+        <div v-else class="app-shell">
           <div class="app-body">
             <SideNav v-model:active="active" />
             <main class="app-main">
@@ -81,14 +82,23 @@ import NoticesView from "./views/NoticesView.vue";
 import CertsView from "./views/CertsView.vue";
 import ToolsView from "./views/ToolsView.vue";
 import SettingsView from "./views/SettingsView.vue";
+import MobileLayout from "./MobileLayout.vue";
+import { installAndroidBack } from "./utils/backClose";
 import {
   initialTheme, applyTheme, naiveThemeOf, themeOverridesOf,
   type ThemeMode,
 } from "./theme/tokens";
 import { useConnectionStore } from "./stores/connection";
+import { usePortalStore } from "./stores/portal";
 
 const active = ref("overview");
+const isMobile = ref(false);
 const conn = useConnectionStore();
+const portal = usePortalStore();
+
+function syncViewport() {
+  isMobile.value = window.innerWidth <= 768;
+}
 const themeMode = ref<ThemeMode>(initialTheme());
 const theme = computed(() => naiveThemeOf(themeMode.value));
 const overrides = computed(() => themeOverridesOf(themeMode.value));
@@ -104,13 +114,32 @@ function onCertShow(show: boolean) {
 }
 
 let timer: number | undefined;
+let portalTimer: number | undefined;
+function onVisible() {
+  // 冻结期间事件可能被丢弃，回到前台时与后端重新对齐状态
+  if (document.visibilityState === "visible") {
+    void conn.load();
+    void conn.pollStats();
+  }
+}
 onMounted(() => {
+  syncViewport();
+  installAndroidBack();
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("resize", syncViewport);
   timer = window.setInterval(() => {
     void conn.pollStats();
   }, 1000);
+  // 门户数据低频对账：令牌被吊销时 401 触发后端自动重建隧道刷新门户 cookie
+  portalTimer = window.setInterval(() => {
+    if (conn.connected) void portal.load();
+  }, 60_000);
 });
 onUnmounted(() => {
+  document.removeEventListener("visibilitychange", onVisible);
+  window.removeEventListener("resize", syncViewport);
   if (timer) window.clearInterval(timer);
+  if (portalTimer) window.clearInterval(portalTimer);
 });
 </script>
 
@@ -284,6 +313,7 @@ body {
   justify-content: flex-end;
   gap: 10px;
 }
+
 </style>
 
 <style scoped>
@@ -320,4 +350,5 @@ body {
   z-index: 0;
   pointer-events: none;
 }
+
 </style>

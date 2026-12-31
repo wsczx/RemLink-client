@@ -31,7 +31,6 @@ export const GetNotices = (): Promise<Notice[]> => call("GetNotices");
 export const ClearNotices = (): Promise<void> => call("ClearNotices");
 export const RemoveServer = (raw: string): Promise<void> =>
   call("RemoveServer", [raw]);
-export const OpenPortal = (): Promise<void> => call("OpenPortal");
 export const OpenApp = (url: string): Promise<void> => call("OpenApp", [url]);
 export const WebVPNMyApps = (): Promise<
   Array<{ name: string; note: string; url: string }>

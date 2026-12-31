@@ -25,14 +25,14 @@
           </div>
           <n-switch :value="prefs.auto_connect" @update:value="setAutoConnect" />
         </div>
-        <div class="set-row">
+        <div v-if="!mobile" class="set-row">
           <div class="set-info">
             <div class="set-name">开机自启</div>
             <div class="set-hint">登录系统时自动启动客户端。{{ autostartHint }}</div>
           </div>
           <n-switch :value="prefs.autostart" @update:value="setAutostart" />
         </div>
-        <div class="set-row">
+        <div v-if="!mobile" class="set-row">
           <div class="set-info">
             <div class="set-name">关闭窗口时最小化到托盘</div>
             <div class="set-hint">关闭后保持后台运行，隧道不中断。</div>
@@ -119,10 +119,10 @@
           </div>
           <n-space size="small">
             <n-button size="small" secondary @click="openLogModal">查看日志</n-button>
-            <n-button size="small" quaternary @click="openLog">打开日志文件</n-button>
+            <n-button v-if="!mobile" size="small" quaternary @click="openLog">打开日志文件</n-button>
           </n-space>
         </div>
-        <div class="set-row">
+        <div v-if="!mobile" class="set-row">
           <div class="set-info">
             <div class="set-name">WebView 缓存</div>
             <div class="set-hint">{{ cacheHint }}</div>
@@ -158,7 +158,7 @@
     <n-modal v-model:show="showLog" preset="card" title="连接日志" style="width: min(760px, 90%)">
       <div class="log-toolbar">
         <n-button size="small" secondary @click="openLogModal">刷新</n-button>
-        <n-button size="small" quaternary @click="openLog">打开日志文件</n-button>
+        <n-button v-if="!mobile" size="small" quaternary @click="openLog">打开日志文件</n-button>
       </div>
       <pre class="log-view">{{ logText || "暂无日志" }}</pre>
     </n-modal>
@@ -175,7 +175,7 @@ import { useConnectionStore } from "../stores/connection";
 import { useServersStore } from "../stores/servers";
 import type { ThemeMode } from "../theme/tokens";
 
-const props = defineProps<{ themeMode: ThemeMode }>();
+const props = defineProps<{ themeMode: ThemeMode; mobile?: boolean }>();
 const emit = defineEmits<{ (e: "toggle-theme"): void; (e: "open-certs"): void }>();
 
 const conn = useConnectionStore();

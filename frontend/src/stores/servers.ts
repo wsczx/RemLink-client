@@ -8,8 +8,8 @@ export const useServersStore = defineStore("servers", () => {
   const last = ref("");
 
   async function load() {
-    servers.value = await ClientService.GetServers();
-    last.value = await ClientService.LastServer();
+    servers.value = (await ClientService.GetServers()) || [];
+    last.value = (await ClientService.LastServer()) || "";
   }
 
   async function remove(raw: string) {

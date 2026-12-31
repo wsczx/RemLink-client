@@ -12,6 +12,7 @@ import { initialTheme } from "./theme/tokens";
 import { applyBrand } from "./theme/brand";
 import { ClientService } from "./api/client";
 import "./theme/remlink.css";
+import "./theme/mobile.css";
 
 initialTheme();
 void ClientService.Brand().then(applyBrand).catch(() => { });

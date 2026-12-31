@@ -23,7 +23,7 @@ export const useNoticesStore = defineStore("notices", () => {
     if (seq !== loadSeq) return;
     const merged = new Map<string, Notice>();
     for (const n of items.value) merged.set(itemKey(n), n);
-    for (const n of fetched) merged.set(itemKey(n), n);
+    for (const n of fetched || []) merged.set(itemKey(n), n);
     items.value = [...merged.values()].sort((a, b) => b.time - a.time).slice(0, 50);
   }
 

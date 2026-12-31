@@ -35,10 +35,15 @@ export type ThemeMode = "dark" | "light";
 
 export function initialTheme(): ThemeMode {
   const saved = localStorage.getItem("dark-mode");
+  if (saved === "dark" || saved === "light") {
+    applyTheme(saved);
+    return saved;
+  }
+  // 手机端首启默认浅色，桌面端跟随系统
   const mode: ThemeMode =
-    saved === "dark" || saved === "light"
-      ? saved
-      : "dark";
+    window.innerWidth <= 768
+      ? "light"
+      : window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   applyTheme(mode);
   return mode;
 }

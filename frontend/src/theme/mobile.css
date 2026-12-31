@@ -1,0 +1,75 @@
+.mobile-shell .mobile-main {
+  background: var(--overview-bg);
+}
+
+.mobile-shell .mobile-main .panel-scroll,
+.mobile-shell .mobile-main .view {
+  padding: 14px 14px 24px;
+}
+
+.mobile-shell .mobile-main .page-head {
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+.mobile-shell .mobile-main .page-head h2 {
+  font-size: 17px;
+}
+
+.mobile-shell .mobile-main .page-head p {
+  font-size: 12px;
+}
+
+.mobile-shell .mobile-main .rl-panel {
+  border-radius: 16px;
+  padding: 14px 14px 16px;
+}
+
+.mobile-shell .mobile-main .rl-head h2 {
+  font-size: 17px;
+}
+
+.mobile-shell .mobile-main .n-card {
+  border-radius: 16px;
+}
+
+.mobile-shell .mobile-main .acct-grid,
+.mobile-shell .mobile-main .grp-grid,
+.mobile-shell .mobile-main .info-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mobile-shell .mobile-main .tool-grid {
+  /* 1fr 的轨道最小值取内容 min-content，长 IPv6 会把卡片撑出屏幕 */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.mobile-shell .mobile-main .tool-section .info-grid {
+  grid-template-columns: 1fr;
+}
+
+.mobile-shell .mobile-main .app-grid {
+  grid-template-columns: 1fr;
+}
+
+.mobile-shell .mobile-main .set-row,
+.mobile-shell .mobile-main .cred-row,
+.mobile-shell .mobile-main .cert-item {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mobile-shell .mobile-main .dev-card {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mobile-shell .mobile-main .dev-actions {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}

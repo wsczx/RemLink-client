@@ -113,7 +113,7 @@ async function load() {
   }
   loading.value = true;
   try {
-    devices.value = await ClientService.GetDevices();
+    devices.value = (await ClientService.GetDevices()) || [];
   } catch (e) {
     devices.value = [];
     if (conn.connected) message.error(cleanError(e));

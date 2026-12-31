@@ -29,6 +29,10 @@
             <div class="kv"><span class="k">默认网关</span><span class="v mono">{{ localInfo.gateway || "—" }}</span></div>
             <div class="kv"><span class="k">设备 ID</span><span class="v mono" :title="localInfo.device_id || ''">{{ localInfo.device_id || "—" }}</span></div>
             <div class="kv"><span class="k">客户端版本</span><span class="v">{{ localInfo.version ? "v" + localInfo.version : "—" }}</span></div>
+            <template v-if="localInfo.package">
+              <div class="kv"><span class="k">包名</span><span class="v mono">{{ localInfo.package }}</span></div>
+              <div class="kv"><span class="k">应用签名 (MD5)</span><span class="v mono" :title="localInfo.signature || ''">{{ localInfo.signature || "—" }}</span></div>
+            </template>
           </div>
           <div v-if="localInfo?.interfaces?.length" class="iface-list">
             <div v-for="iface in localInfo.interfaces" :key="iface.name" class="iface-row">
