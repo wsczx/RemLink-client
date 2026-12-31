@@ -418,6 +418,12 @@ public class RemLinkBridge {
         a.runOnUiThread(() -> Toast.makeText(a, msg, Toast.LENGTH_LONG).show());
     }
 
+    // 响应体可能内嵌含 token 的 remlink:// 深链，落 logcat 前抹掉并截断
+    private static String redactReply(String reply) {
+        String s = reply.replaceAll("remlink://[^\\s\"']*", "remlink://[redacted]");
+        return s.length() > 200 ? s.substring(0, 200) + "…" : s;
+    }
+
     private static void postWxWorkCode(String callback, String state, String webState, String code) {
         new Thread(() -> {
             HttpURLConnection conn = null;
@@ -449,7 +455,7 @@ public class RemLinkBridge {
                     reply = buf.toString("UTF-8");
                 }
                 if (status != 200) {
-                    Log.e(TAG, "WeCom code callback status=" + status + " reply=" + reply);
+                    Log.e(TAG, "WeCom code callback status=" + status + " reply=" + redactReply(reply));
                     return;
                 }
                 String redirect = new JSONObject(reply).optString("redirect", "");
@@ -463,7 +469,7 @@ public class RemLinkBridge {
                         }
                     });
                 } else {
-                    Log.e(TAG, "WeCom callback without deep link: " + reply);
+                    Log.e(TAG, "WeCom callback without deep link: " + redactReply(reply));
                     toastOnUiThread(a, "企业微信登录结果异常，请重试");
                 }
             } catch (Throwable t) {

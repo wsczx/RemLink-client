@@ -558,7 +558,8 @@ public class MainActivity extends AppCompatActivity {
     private void handleDeepLink(Intent intent) {
         if (intent == null || intent.getData() == null) return;
         Uri data = intent.getData();
-        if (!"remlink".equals(data.getScheme())) return;
+        // exported 组件可被第三方拉起，只受理认证深链，防任意 token 注入
+        if (!"remlink".equals(data.getScheme()) || !"sso".equals(data.getHost())) return;
         String token = data.getQueryParameter("token");
         if (token == null || token.isEmpty()) {
             List<String> segments = data.getPathSegments();
