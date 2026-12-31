@@ -12,7 +12,7 @@ set -euo pipefail
 
 REPO_PUBLIC="wsczx/RemLink-client"
 GITEE_REMOTE="${GITEE_REMOTE:-gitee}"
-TARGETS="${TARGETS:-windows/amd64 windows/arm64 linux/amd64 linux/arm64 macos/universal}"
+TARGETS="${TARGETS:-windows/amd64 windows/arm64 linux/amd64 linux/arm64 macos/universal android/arm64}"
 
 c_red()    { printf '\033[31m%s\033[0m\n' "$*"; }
 c_green()  { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -81,13 +81,19 @@ mkdir -p artifact-dist
 for target in $TARGETS; do
   os="${target%/*}"
   arch="${target#*/}"
-  bash scripts/build_docker.sh "$os" "$arch" || die "构建 ${os}/${arch} 失败"
-  if [ "$os" = "darwin" ] || [ "$os" = "macos" ]; then
-    target="artifact-dist/remlink-client-${os}-${arch}.app.zip"
-  elif [ "$os" = "linux" ]; then
-    target="artifact-dist/remlink-client-linux-${arch}.tar.gz"
+  if [ "$os" = "android" ]; then
+    # 只发布 release APK，debug 版不进 Release
+    make build-android-release || die "构建 ${os}/${arch} 失败"
+    target="artifact-dist/RemLink-android-arm64-release.apk"
   else
-    target="artifact-dist/remlink-client-${os}-${arch}.exe"
+    bash scripts/build_docker.sh "$os" "$arch" || die "构建 ${os}/${arch} 失败"
+    if [ "$os" = "darwin" ] || [ "$os" = "macos" ]; then
+      target="artifact-dist/remlink-client-${os}-${arch}.app.zip"
+    elif [ "$os" = "linux" ]; then
+      target="artifact-dist/remlink-client-linux-${arch}.tar.gz"
+    else
+      target="artifact-dist/remlink-client-${os}-${arch}.exe"
+    fi
   fi
   [ -f "$target" ] || die "未找到构建产物: $target"
   log "产物: $target"

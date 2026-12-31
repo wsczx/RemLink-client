@@ -1,0 +1,36 @@
+# Android 交叉编译镜像：Go + JDK21 + Android SDK 36 / NDK 29 + wails3
+# 构建约需 20 分钟（SDK/NDK 下载约 6GB），build_android.sh 缺镜像时自动创建
+FROM golang:1.26-trixie
+
+# JDK 21（Gradle Android 构建要求）；nodejs/npm 供前端容器复用
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      openjdk-21-jdk-headless nodejs npm unzip zip wget file ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV ANDROID_HOME=/opt/android-sdk \
+    ANDROID_SDK_ROOT=/opt/android-sdk \
+    ANDROID_NDK_HOME=/opt/android-sdk/ndk/29.0.14206865
+
+# sdkmanager 由 cmdline-tools 提供，PATH 须在安装层之前就位
+ENV PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:${PATH}
+
+RUN mkdir -p ${ANDROID_HOME}/cmdline-tools \
+    && wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline.zip \
+    && unzip -q /tmp/cmdline.zip -d ${ANDROID_HOME}/cmdline-tools \
+    && mv ${ANDROID_HOME}/cmdline-tools/cmdline-tools ${ANDROID_HOME}/cmdline-tools/latest \
+    && rm /tmp/cmdline.zip \
+    && yes | sdkmanager --licenses >/dev/null \
+    && sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" >/dev/null
+
+RUN go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0 \
+    && cp "$(go env GOPATH)/bin/wails3" /usr/local/bin/
+
+ENV GOMODCACHE=/opt/gomodcache
+COPY go.mod go.sum /app/
+WORKDIR /app
+RUN go mod download all && chmod -R a+rwX /opt/gomodcache
+
+ENV GOCACHE=/tmp/.gocache \
+    GOPATH=/tmp/.gopath \
+    npm_config_cache=/tmp/.npm \
+    GRADLE_USER_HOME=/tmp/.gradle

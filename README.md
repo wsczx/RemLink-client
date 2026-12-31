@@ -160,6 +160,12 @@ Windows 可在「工具 → 修复网卡」执行 Wintun 驱动自愈（需先�
 **为什么不用 AnyConnect / OpenConnect 连接？**
 `remlink-client` 是 RemLink 专属客户端，提供门户平替、0x0A 配置自动重连、Split-DNS 与证书指纹信任等能力，需配合支持该标识的服务端使用；AnyConnect / OpenConnect 仍可用于普通接入。
 
+## 支持与打赏
+
+如果您觉得 RemLink 对您有帮助，欢迎打赏支持项目持续开发。请[点击这里](https://github.com/wsczx/RemLink/blob/main/doc/screenshot/shoukuanma.png)查看打赏二维码。
+
+[打赏列表](https://github.com/wsczx/RemLink/blob/main/doc/sponsors.md)
+
 ## 开发与构建
 
 ### 开发环境
@@ -179,10 +185,12 @@ make build-linux-arm64    # 构建 Linux arm64
 make build-macos          # 构建 macOS 通用包（Intel + Apple Silicon，推荐）
 make build-macos-amd64    # 仅构建 macOS Intel（amd64）
 make build-macos-arm64    # 仅构建 macOS Apple Silicon（arm64）
+make build-android        # 构建 Android arm64 真机测试 APK（debug）
+make build-android-release # 构建 Android arm64 发布 APK（release）
 make clean                # 清理构建产物
 ```
 
-所有构建产物统一输出到 `artifact-dist/`，中间文件在 `build/`。Windows 构建会生成图标与版本资源并嵌入 exe（`scripts/genicon.go`、`wails3 generate syso`、`scripts/windows.manifest`），产出 `remlink-client-windows-<架构>.exe`；Linux 构建会同时编译 `remlink-helper` 并打包 `.desktop`、PNG 图标、`install.sh` 到 `remlink-client-linux-<架构>.tar.gz`；macOS 产出 `RemLink.app` 或 `RemLink-<架构>.app`。
+所有构建在 Docker 容器内进行，本机只需 `docker`：桌面编译镜像 `remlink-client-builder` 由 `docker/Dockerfile` 首次构建时自动创建；Android 编译镜像 `remlink-android-builder` 由 `docker/Dockerfile.android` 缺失时自动创建（首次约 20 分钟，SDK/NDK 约 6GB）。所有构建产物统一输出到 `artifact-dist/`，中间文件在 `build/`。Windows 构建会生成图标与版本资源并嵌入 exe（`scripts/genicon.go`、`wails3 generate syso`、`scripts/windows.manifest`），产出 `remlink-client-windows-<架构>.exe`；Linux 构建会同时编译 `remlink-helper` 并打包 `.desktop`、PNG 图标、`install.sh` 到 `remlink-client-linux-<架构>.tar.gz`；macOS 产出 `RemLink.app` 或 `RemLink-<架构>.app`。
 
 代码检查与测试：
 
@@ -199,12 +207,24 @@ app/          Wails 服务层、连接状态机、门户与窗口/托盘管理
 base/         配置、加密凭据、证书信任、日志、wintun.dll 释放
 session/      CSTP XML 认证、WebAuth JSON API、会话与策略头解析
 tunnel/       TLS/DTLS 信道、TUN 读写、各平台虚拟网卡与路由/DNS
+platform/     Android JNI 桥：VpnService、SSO 深链、机型/签名/网络信息（桌面为空实现）
+runner/       连接 runner、断线重连、诊断与 WebAuth 状态机
+android/      Android 工程：Wails 模板与手写的 VpnService、JNI 桥、WebVpn
+cmd/          Linux root 助手等独立可执行程序
 ui/           嵌入前端构建产物与图标
 utils/        公共请求头、IP 与数据包解析
 frontend/     Vue 3 管理界面，构建输出到 ui/assets
-scripts/      构建、容器编译与发布脚本
+scripts/      构建、容器编译、签名与发布脚本
 docker/       编译镜像 Dockerfile
 ```
+
+### 跨端约定
+
+桌面与移动共用同一份 Go 核心（session/tunnel/runner/base）与同一份前端业务代码，运行时按视口宽度切换桌面/移动外壳，平台差异集中在构建标签与 `platform/` 桥。增删改功能时核对三点：
+
+- 业务逻辑放进共享包，两端自动生效；不要把平台无关行为写进桌面专属文件
+- 新增页面在两处接线：桌面 `frontend/src/App.vue` 导航，移动 `frontend/src/MobileLayout.vue` 的 sub 分支与 `MobileMoreView.vue` 的入口列表
+- 涉及 `runtime.GOOS`/构建标签的分支两端各过一眼；Android 分支的运行时行为测试覆盖不到，改动后用容器构建（`make build-android`）加真机/移动视口浏览器验证
 
 ### 发布
 

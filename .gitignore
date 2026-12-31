@@ -7,3 +7,6 @@ artifact-dist/
 frontend/node_modules/
 ui/assets/*
 !ui/assets/.gitkeep
+
+# 签名私钥不进仓库
+signing/
